@@ -493,10 +493,24 @@ struct RequestsView: View {
                 Section { SubscriptionBanner(showPlans: $showPlans) }
                     .listRowBackground(Color.red)
             }
+            // Requests first: under a long list of machines they were off screen.
+            ForEach(model.requests) { r in
+                Section { RequestCard(request: r) }
+            }
             Section {
                 ForEach(model.pairings) { p in MachineCard(pairing: p) }
             }
-            if model.requests.isEmpty {
+            if model.requests.isEmpty && !model.checking.isEmpty {
+                Section {
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Recherche des demandes…").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+                .listRowBackground(Color.clear)
+            } else if model.requests.isEmpty {
                 Section {
                     VStack(spacing: 12) {
                         Image(systemName: "checkmark.shield")
@@ -512,9 +526,6 @@ struct RequestsView: View {
                     .padding(.vertical, 24)
                 }
                 .listRowBackground(Color.clear)
-            }
-            ForEach(model.requests) { r in
-                Section { RequestCard(request: r) }
             }
         }
         .listSectionSpacing(.compact)
@@ -538,10 +549,15 @@ struct MachineCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: pairing.mode == .approve ? "macbook.and.iphone" : "desktopcomputer")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 36)
+            // Two shapes and two colours, told apart at a glance: a laptop
+            // for Clavix desktop, a terminal prompt for the key-less agent.
+            Image(systemName: pairing.mode == .approve ? "laptopcomputer" : "apple.terminal.fill")
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(pairing.mode == .approve ? Color.accentColor : Color.indigo,
+                            in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(pairing.label.isEmpty ? "Machine sans nom" : pairing.label).font(.headline)
                 Text(pairing.mode == .approve ? "Clavix — validation des signatures" : "clavix-agent — signature par cet iPhone")
@@ -580,6 +596,9 @@ struct RequestCard: View {
     private var view: VerifiedRequest { request.view }
     private var dest: Hop { view.destination }
     private var known: String? { model.name(of: dest.fingerprint) }
+    /// The name the machine gives a host this iPhone never approved: shown
+    /// as the machine's word, never as a verified name.
+    private var hint: String? { known == nil ? view.hints[dest.fingerprint] : nil }
     private var user: String { view.user ?? "(utilisateur illisible)" }
     private var busy: Bool { model.busy.contains(request.id) }
     private var remaining: Double { max(0, Double(request.entry.exp) - model.now.timeIntervalSince1970) }
@@ -596,9 +615,13 @@ struct RequestCard: View {
                          ? "Connexion SSH depuis Clavix — \(Model.machineName(request.record))"
                          : "Connexion SSH — \(Model.machineName(request.record))")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text(known.map { "\(user)@\($0)" } ?? "\(user)@ hôte inconnu")
+                    Text("\(user)@\(known ?? hint ?? " hôte inconnu")")
                         .font(.title3.weight(.semibold))
                         .lineLimit(2)
+                    if hint != nil {
+                        Text("Nom indiqué par la machine, non vérifié")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                 }
                 Spacer()
                 Countdown(remaining: remaining)
@@ -623,7 +646,7 @@ struct RequestCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(view.hops.dropLast().enumerated()), id: \.offset) { _, hop in
-                    Label("Via l’agent transféré à \(model.name(of: hop.fingerprint) ?? "hôte inconnu \(hop.fingerprint)")",
+                    Label("Via l’agent transféré à \(hopName(hop))",
                           systemImage: "arrow.triangle.branch")
                 }
                 Label("\(callerText), sur \(view.agent ?? "machine sans nom") — non vérifié", systemImage: "terminal")
@@ -667,6 +690,12 @@ struct RequestCard: View {
     private var approveTitle: String {
         let verb = request.record.mode == .approve ? "Valider" : "Approuver"
         return known == nil ? "\(verb) et retenir" : verb
+    }
+
+    private func hopName(_ hop: Hop) -> String {
+        if let name = model.name(of: hop.fingerprint) { return name }
+        if let hint = view.hints[hop.fingerprint] { return "\(hint) (nom non vérifié, \(hop.fingerprint))" }
+        return "hôte inconnu \(hop.fingerprint)"
     }
 
     private var callerText: String {

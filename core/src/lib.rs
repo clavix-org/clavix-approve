@@ -11,6 +11,8 @@
 //! - [`sign_requester`]: sign mode, the requester's side (what the agent
 //!   uses, and Clavix desktop while its vault is locked: have the device
 //!   holding the key sign);
+//! - [`hosts`]: naming a host key for display (`known_hosts`, the
+//!   caller's command line);
 //! - [`state`]: the agent's state file;
 //! - [`bytes`]: base64url, hex and SSH string encodings.
 //!
@@ -18,6 +20,7 @@
 
 pub mod bytes;
 pub mod channel;
+pub mod hosts;
 pub mod pairing;
 pub mod relay;
 pub mod requester;
