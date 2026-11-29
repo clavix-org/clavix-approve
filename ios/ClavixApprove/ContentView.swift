@@ -496,7 +496,17 @@ struct RequestsView: View {
             Section {
                 ForEach(model.pairings) { p in MachineCard(pairing: p) }
             }
-            if model.requests.isEmpty {
+            if model.requests.isEmpty && !model.checking.isEmpty {
+                Section {
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Recherche des demandes…").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+                .listRowBackground(Color.clear)
+            } else if model.requests.isEmpty {
                 Section {
                     VStack(spacing: 12) {
                         Image(systemName: "checkmark.shield")
