@@ -35,7 +35,7 @@
           ],
           "displayPrice" : "2.99",
           "familyShareable" : false,
-          "groupNumber" : 1,
+          "groupNumber" : 2,
           "internalID" : "6760000001",
           "introductoryOffer" : {
             "internalID" : "6760000011",
@@ -68,7 +68,7 @@
           ],
           "displayPrice" : "24.99",
           "familyShareable" : false,
-          "groupNumber" : 1,
+          "groupNumber" : 2,
           "internalID" : "6760000002",
           "introductoryOffer" : {
             "internalID" : "6760000012",
@@ -86,6 +86,72 @@
           "productID" : "org.clavix.approve.personal.yearly",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Personal yearly",
+          "subscriptionGroupID" : "21600001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "7.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6760000003",
+          "introductoryOffer" : {
+            "internalID" : "6760000013",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Le relais Clavix, jusqu’à 50 machines",
+              "displayName" : "Mensuel",
+              "locale" : "fr"
+            }
+          ],
+          "productID" : "org.clavix.approve.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro monthly",
+          "subscriptionGroupID" : "21600001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "69.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6760000004",
+          "introductoryOffer" : {
+            "internalID" : "6760000014",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Le relais Clavix, jusqu’à 50 machines",
+              "displayName" : "Annuel",
+              "locale" : "fr"
+            }
+          ],
+          "productID" : "org.clavix.approve.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro yearly",
           "subscriptionGroupID" : "21600001",
           "type" : "RecurringSubscription",
           "winbackOffers" : [

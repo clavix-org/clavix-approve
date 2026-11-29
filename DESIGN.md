@@ -211,6 +211,9 @@ an explicit "destination unknown" warning.
 StoreKit 2: `org.clavix.approve.personal.monthly` and
 `org.clavix.approve.personal.yearly`, with a 14-day free trial as
 introductory offer. One subscription covers up to 10 machines (channels).
+The pro plans, `org.clavix.approve.pro.monthly` and `…pro.yearly`, are the
+same service for up to 50 machines, ranked above the personal plans in
+the same subscription group.
 Self-hosted relays stay free and unrestricted: the check is off unless the
 relay is started with `RELAY_ENTITLEMENT=on`. Teams, sold on the website
 with licence keys, come later.

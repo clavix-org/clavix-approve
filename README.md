@@ -104,9 +104,9 @@ checks nothing and stays free.
 |---|---|---|
 | `RELAY_ENTITLEMENT` | `off` | `on`: a request posted on a channel needs a current subscription linked to it, otherwise `402 {"error":"subscription_required"}`. Creating a channel and pairing stay free |
 | `RELAY_APPSTORE_BUNDLE_ID` | `org.clavix.approve` | the app whose App Store transactions are accepted |
-| `RELAY_APPSTORE_PRODUCTS` | `org.clavix.approve.personal.monthly,org.clavix.approve.personal.yearly` | comma-separated product ids accepted |
+| `RELAY_APPSTORE_PRODUCTS` | the personal plans, and `org.clavix.approve.pro.monthly=50,org.clavix.approve.pro.yearly=50` | comma-separated product ids accepted; `=N` after one is the channels that plan covers |
 | `RELAY_APPSTORE_SANDBOX` | `off` | `on` also accepts Sandbox transactions (TestFlight builds buy in the Sandbox) |
-| `RELAY_MACHINES_PER_SUBSCRIPTION` | `10` | channels (machines) one subscription covers; past it, `403 {"error":"machine_limit"}` |
+| `RELAY_MACHINES_PER_SUBSCRIPTION` | `10` | channels (machines) a subscription covers when its plan states no number of its own; past it, `403 {"error":"machine_limit"}` |
 | `RELAY_ENTITLEMENT_GRACE_HOURS` | `48` | hours requests are still served after the subscription's expiry, for a renewal the phone has not re-sent yet; `0` for none |
 
 The phone sends its StoreKit 2 transaction (`PROTOCOL.md`, "Subscriptions");

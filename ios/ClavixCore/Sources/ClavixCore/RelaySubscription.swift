@@ -13,12 +13,28 @@ import Foundation
 public enum RelaySubscription {
     public static let monthly = "org.clavix.approve.personal.monthly"
     public static let yearly = "org.clavix.approve.personal.yearly"
-    /// Both plans, in one subscription group.
-    public static let productIDs = [monthly, yearly]
-    /// Machines one subscription covers on the hosted relay, until the
-    /// relay says otherwise: it enforces it and answers
+    /// The pro plans: the same service, for more machines.
+    public static let proMonthly = "org.clavix.approve.pro.monthly"
+    public static let proYearly = "org.clavix.approve.pro.yearly"
+    /// Every plan, in one subscription group, the pro plans ranked above
+    /// the personal ones.
+    public static let productIDs = [monthly, yearly, proMonthly, proYearly]
+    /// Machines a personal subscription covers on the hosted relay, until
+    /// the relay says otherwise: it enforces it and answers
     /// `403 {"error":"machine_limit","limit":10}` past it.
     public static let machineLimit = 10
+    /// Machines a pro subscription covers.
+    public static let proMachineLimit = 50
+
+    public static func isPro(_ productID: String) -> Bool {
+        productID == proMonthly || productID == proYearly
+    }
+
+    /// Machines the plan `productID` covers (nil: no subscription, hence
+    /// what the personal plan would cover).
+    public static func machines(for productID: String?) -> Int {
+        productID.map(isPro) == true ? proMachineLimit : machineLimit
+    }
 
     /// Whether this pairing goes through the hosted relay, hence needs the
     /// subscription.
@@ -43,12 +59,17 @@ public enum RelaySubscription {
         return pairings.contains { needed(by: $0) && !notRequired.contains(EntitlementSync.key($0)) }
     }
 
-    /// The purchase whose proof the relay must hold: the subscription in
-    /// force that runs longest, or nil.
+    /// The purchase whose proof the relay must hold: among the
+    /// subscriptions in force, a pro plan before a personal one (right
+    /// after an upgrade both may be listed), then the one that runs
+    /// longest; or nil.
     public static func current(_ purchases: [SubscriptionPurchase], now: Date) -> SubscriptionPurchase? {
-        purchases
+        func rank(_ p: SubscriptionPurchase) -> (Int, Date, UInt64) {
+            (isPro(p.productID) ? 1 : 0, p.expires ?? .distantPast, p.transactionID)
+        }
+        return purchases
             .filter { productIDs.contains($0.productID) && $0.inForce(now: now) }
-            .max { ($0.expires ?? .distantPast, $0.transactionID) < ($1.expires ?? .distantPast, $1.transactionID) }
+            .max { rank($0) < rank($1) }
     }
 
     /// What the app shows. `purchases` holds StoreKit's current
