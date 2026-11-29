@@ -33,6 +33,9 @@ final class Model: ObservableObject {
     @Published private(set) var requests: [PendingRequest] = []
     @Published private(set) var busy: Set<String> = []
     @Published private(set) var states: [String: MachineState] = [:]
+    /// Machines whose requests are being fetched for the first time since
+    /// the app came back: the screen says it is looking, not that nothing waits.
+    @Published private(set) var checking: Set<String> = []
     /// The pairing sheet: what the user must accept before the phone
     /// answers, then the digits to compare.
     @Published var pairingSheet: PairingSheet?
@@ -46,6 +49,9 @@ final class Model: ObservableObject {
     private var seen: Set<String> = [] // every request already handled or shown
     private var polling: [String: Task<Void, Never>] = [:]
     private var ticker: Task<Void, Never>?
+    /// True from the background (and at launch) until the next start().
+    private var away = true
+    private var started = Date.distantPast
     var pushToken: Data? { didSet { Task { await registerPush() } } }
     private weak var subscriptions: Subscriptions?
     private var sendingEntitlement = false
@@ -362,6 +368,19 @@ final class Model: ObservableObject {
         // The relay keeps at most one notification per channel; once the
         // app is in front they are stale.
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        let back = away
+        away = false
+        let active = pairings.filter(\.isActive)
+        // Tapping a notification calls this twice in a row (the scene turns
+        // active, then the tap is delivered): the second call must not
+        // cancel the fetch the first one just sent.
+        if !back, Date().timeIntervalSince(started) < 2, active.allSatisfy({ polling[$0.id] != nil }) { return }
+        started = Date()
+        if back {
+            // The connections kept from before the background are dead or
+            // about to be: a request sent on one hangs until its timeout.
+            RelaySession.shared.renew()
+        }
         if ticker == nil {
             ticker = Task { [weak self] in
                 while !Task.isCancelled {
@@ -374,16 +393,18 @@ final class Model: ObservableObject {
         Task { await sendEntitlement() }
         guard let identity = try? Keys.identity() else { return }
         // An unconfirmed pairing accepts no request: it is not even polled.
-        for p in pairings where p.isActive {
-            // A call left from before the app went to the background may be
-            // dead: drop it and ask again.
+        for p in active {
+            // A long-poll in flight may be dead: drop it and ask again.
             polling[p.id]?.cancel()
             guard let ctx = context(p, identity) else { continue }
+            if back { checking.insert(p.id) }
             polling[p.id] = Task { [weak self] in await self?.watch(ctx) }
         }
     }
 
     func stop() {
+        away = true
+        checking = []
         polling.values.forEach { $0.cancel() }
         polling = [:]
         ticker?.cancel()
@@ -405,11 +426,18 @@ final class Model: ObservableObject {
                 let entries = try await ctx.relay.requests(wait: wait, known: known)
                 if Task.isCancelled { return }
                 await show(entries, ctx)
+                if checking.remove(p.id) != nil {
+                    let took = Date().timeIntervalSince(started)
+                    if took > 3 {
+                        journal("Demandes de \(Self.machineName(p)) lues \(String(format: "%.1f", took)) s après l’ouverture")
+                    }
+                }
                 if state(of: p).isError || wait == 0 { say(p, "") }
                 wait = 20
                 backoff = 0
             } catch let e as RelayError where e.isFatal {
                 if Task.isCancelled { return }
+                checking.remove(p.id)
                 say(p, e.status == 401
                     ? "Retirée : le relais ne connaît plus cet appairage. Oubliez-la dans Réglages, ou appairez à nouveau."
                     : "Arrêt : \(describe(e)). Si cela persiste, appairez à nouveau.", error: true)
@@ -421,7 +449,11 @@ final class Model: ObservableObject {
                     wait = 0
                     continue
                 }
-                backoff = min(backoff > 0 ? backoff * 2 : 5, 60)
+                checking.remove(p.id)
+                // Not reached at all: often the network just waking up
+                // with the phone, so the first retry comes quickly.
+                let first = (error as? RelayError)?.status == 0 ? 1 : 5
+                backoff = min(backoff > 0 ? backoff * 2 : first, 60)
                 say(p, (error as? RelayError)?.status == 429
                     ? "Trop de requêtes, reprise dans \(backoff) s."
                     : "Relais injoignable, nouvel essai dans \(backoff) s.", error: true)

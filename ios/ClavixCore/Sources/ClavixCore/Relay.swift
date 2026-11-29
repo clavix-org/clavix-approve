@@ -40,6 +40,9 @@ actor Pacer {
     private var next = Date.distantPast
 
     func slot() async {
+        // A call already given up (the app restarted its watch) takes no
+        // slot: it would only delay the calls that replace it.
+        if Task.isCancelled { return }
         let now = Date()
         let at = max(now, next)
         next = at.addingTimeInterval(Self.gap)
@@ -48,13 +51,45 @@ actor Pacer {
     }
 }
 
+/// The connections to the relays. iOS suspends the app in the background,
+/// and the connections it held die meanwhile without the app being told: a
+/// call sent on one of them after coming back hangs until its timeout, or
+/// fails at once. `renew()` drops them all, so the next call opens a fresh
+/// connection.
+public final class RelaySession: @unchecked Sendable {
+    public static let shared = RelaySession()
+    private let lock = NSLock()
+    private var session = RelaySession.make()
+
+    private static func make() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        return URLSession(configuration: config)
+    }
+
+    public var current: URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        return session
+    }
+
+    /// Cancels the calls in flight and forgets every connection.
+    public func renew() {
+        lock.lock()
+        defer { lock.unlock() }
+        session.invalidateAndCancel()
+        session = RelaySession.make()
+    }
+}
+
 public struct RelayClient: Sendable {
     public let base: URL
     public let ch: String
     let token: String
-    let session: URLSession
+    /// nil: the shared `RelaySession`, as it is when each call is made.
+    let session: URLSession?
 
-    public init(base: URL, ch: String, token: String, session: URLSession = .shared) {
+    public init(base: URL, ch: String, token: String, session: URLSession? = nil) {
         self.base = base
         self.ch = ch
         self.token = token
@@ -77,7 +112,7 @@ public struct RelayClient: Sendable {
         }
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: req)
+            (data, response) = try await (session ?? RelaySession.shared.current).data(for: req)
         } catch {
             throw RelayError(status: 0, message: "relay unreachable (\(error.localizedDescription))",
                              timedOut: (error as? URLError)?.code == .timedOut)
