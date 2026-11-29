@@ -8,8 +8,8 @@ use std::time::Duration;
 use clavix_agent::channel::{Identity, Peer};
 use clavix_agent::pairing::{pairing_url, terminal_qr, Offer, PAIRING_WINDOW};
 use clavix_agent::relay::{
-    b64u, host_candidates, known_host_name, revoke, revoke_device, ssh_destination, unb64u, Device,
-    RelayClient, RelaySigner, DEFAULT_TIMEOUT,
+    b64u, revoke, revoke_device, suggested_name, unb64u, Device, RelayClient, RelaySigner,
+    DEFAULT_TIMEOUT,
 };
 use clavix_agent::state::{self, Signer, State};
 use clavix_agent::unix::{process_args, start_agent};
@@ -447,18 +447,9 @@ async fn run(args: &[String]) -> Result<(), String> {
         let args = caller.map(|c| process_args(c.pid)).unwrap_or_default();
         let content = known_hosts
             .as_ref()
-            .and_then(|path| std::fs::read_to_string(path).ok());
-        if let Some(name) = content
-            .as_deref()
-            .and_then(|c| known_host_name(c, key_blob, &host_candidates(&args)))
-        {
-            return Some(name);
-        }
-        let typed = if sole_hop {
-            ssh_destination(&args)
-        } else {
-            None
-        };
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        let typed = suggested_name(&content, key_blob, &args, sole_hop);
         if typed.is_none() {
             let why = if caller.is_none() {
                 "caller unknown"
