@@ -15,9 +15,6 @@ ssh-key = { version = "0.6", default-features = false, features = ["alloc", "ed2
 signature = "2"
 tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "macros", "time", "sync", "signal"] }
 base64 = "0.22"
-hmac = "0.12"
-# Hashed known_hosts entries are HMAC-SHA1.
-sha1 = "0.10"
 qrcode = { version = "0.14.1", default-features = false }
 
 [dev-dependencies]
