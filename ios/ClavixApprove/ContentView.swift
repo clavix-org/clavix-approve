@@ -549,10 +549,15 @@ struct MachineCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: pairing.mode == .approve ? "macbook.and.iphone" : "desktopcomputer")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 36)
+            // Two shapes and two colours, told apart at a glance: a laptop
+            // for Clavix desktop, a terminal prompt for the key-less agent.
+            Image(systemName: pairing.mode == .approve ? "laptopcomputer" : "apple.terminal.fill")
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(pairing.mode == .approve ? Color.accentColor : Color.indigo,
+                            in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(pairing.label.isEmpty ? "Machine sans nom" : pairing.label).font(.headline)
                 Text(pairing.mode == .approve ? "Clavix — validation des signatures" : "clavix-agent — signature par cet iPhone")
