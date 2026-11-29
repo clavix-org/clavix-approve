@@ -103,16 +103,20 @@ and time-sensitive (entitlement in `ClavixApprove.entitlements`).
 
 Machines paired through the hosted relay, `approve.clavix.org`, need a
 subscription; machines paired through any other relay never do, and the
-app says nothing about it for them. One subscription covers up to 10
-machines.
+app says nothing about it for them. A personal subscription covers up to
+10 machines, a pro one up to 50.
 
 | Product | Period | Introductory offer |
 |---|---|---|
 | `org.clavix.approve.personal.monthly` | 1 month | free trial, 14 days |
 | `org.clavix.approve.personal.yearly` | 1 year | free trial, 14 days |
+| `org.clavix.approve.pro.monthly` | 1 month | free trial, 14 days |
+| `org.clavix.approve.pro.yearly` | 1 year | free trial, 14 days |
 
-Both are in one subscription group. App Store Connect sets the prices
-(2,99 € and 24,99 € at launch); the app only shows StoreKit's
+All four are in one subscription group, the pro plans one level above
+the personal ones, so that Apple handles the change from one to the
+other. App Store Connect sets the prices (2,99 € and 24,99 € for the
+personal plans at launch; 7,99 € and 69,99 € planned for pro); the app only shows StoreKit's
 `displayPrice`.
 
 StoreKit 2 lives in `ClavixApprove/Subscriptions.swift`: it listens to

@@ -250,11 +250,15 @@ final class Model: ObservableObject {
     /// counted, never prompted for.
     var notRequired: Set<String> { remembered.notRequired ?? [] }
 
-    /// The machine limit the relay last stated, else the usual one.
+    /// The machine limit the relay last stated, else the one of the
+    /// current plan.
     var machineLimit: Int {
         for d in deliveries.values { if case .machineLimit(let limit?) = d.outcome { return limit } }
-        return RelaySubscription.machineLimit
+        return RelaySubscription.machines(for: subscriptions?.current?.productID)
     }
+
+    /// Whether a bigger plan exists than the one in force.
+    var canUpgrade: Bool { subscriptions?.current.map { !RelaySubscription.isPro($0.productID) } ?? false }
 
     /// Why this pairing is not served under the subscription, if its relay
     /// said so for the current one.
@@ -263,7 +267,10 @@ final class Model: ObservableObject {
               d.transactionID == current.transactionID else { return nil }
         switch d.outcome {
         case .machineLimit(let limit):
-            return "Non couverte : l’abonnement couvre déjà \(limit ?? RelaySubscription.machineLimit) machines. Oubliez-en une dans Réglages pour couvrir celle-ci."
+            return "Non couverte : l’abonnement couvre déjà \(limit ?? machineLimit) machines. "
+                + (canUpgrade
+                   ? "Oubliez-en une dans Réglages, ou passez à la formule Pro (\(RelaySubscription.proMachineLimit) machines)."
+                   : "Oubliez-en une dans Réglages pour couvrir celle-ci.")
         case .ended(let revoked):
             return revoked
                 ? "Abonnement révoqué : le relais Clavix ne transmet plus les demandes de cette machine."
@@ -328,7 +335,7 @@ final class Model: ObservableObject {
         let name = Self.machineName(p)
         switch outcome {
         case .machineLimit(let limit):
-            journal("Abonnement : \(name) n’est pas couverte, limite de \(limit ?? RelaySubscription.machineLimit) machines atteinte")
+            journal("Abonnement : \(name) n’est pas couverte, limite de \(limit ?? machineLimit) machines atteinte")
         case .ended(let revoked):
             journal("Abonnement \(revoked ? "révoqué" : "expiré") selon le relais de \(name)")
         case .invalidTransaction(let reason):

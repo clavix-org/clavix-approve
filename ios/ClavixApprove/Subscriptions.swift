@@ -11,7 +11,7 @@ import StoreKit
 
 @MainActor
 final class Subscriptions: ObservableObject {
-    /// The two plans, cheapest first; empty until the App Store answered.
+    /// The plans, personal before pro, cheapest first; empty until the App Store answered.
     @Published private(set) var products: [Product] = []
     /// Nil until StoreKit has been read once.
     @Published private(set) var status: ClavixCore.SubscriptionStatus?
@@ -49,7 +49,9 @@ final class Subscriptions: ObservableObject {
     func loadProducts() async {
         do {
             let found = try await Product.products(for: RelaySubscription.productIDs)
-            products = found.sorted { $0.price < $1.price }
+            products = found.sorted {
+                (RelaySubscription.isPro($0.id) ? 1 : 0, $0.price) < (RelaySubscription.isPro($1.id) ? 1 : 0, $1.price)
+            }
             productsError = found.isEmpty ? "Offres indisponibles pour le moment." : nil
             if let info = found.first?.subscription {
                 trialEligible = await info.isEligibleForIntroOffer

@@ -320,6 +320,7 @@ revoked gets no grace. Every other route behaves as before.
 
 **The device's subscription.** The app subscribes through StoreKit 2
 (products `org.clavix.approve.personal.monthly` and `…personal.yearly`,
+and `org.clavix.approve.pro.monthly` and `…pro.yearly` for more machines,
 with a 14-day free trial as introductory offer) and sends the latest
 `Transaction.jwsRepresentation` of that subscription, with its own signer
 token, at launch and after each renewal:
@@ -348,13 +349,18 @@ undo neither a renewal nor a refund.
 | `200 {"ok":true,"expires":<s>,"required":true}` | current; this channel now counts against the subscription. `expires`: Unix time in **seconds** |
 | `200 {"ok":true,"expires":null,"required":false}` | this relay does not check subscriptions; the JWS was not looked at |
 | `402 {"error":"subscription_required","state":"expired"\|"revoked","expires":<s>}` | genuine, but expired, refunded or revoked |
-| `403 {"error":"machine_limit","limit":10}` | the subscription already covers that many channels; unpairing one frees its place |
+| `403 {"error":"machine_limit","limit":10}` | the subscription already covers that many channels (`limit` is its plan's); unpairing one frees its place |
 | `403 {"error":"invalid_transaction","reason":…}` | not a transaction Apple signed for this app: `reason` is `format`, `algorithm`, `chain`, `signature`, `date`, `validity`, `bundle`, `product` or `environment` |
 | `401`, `400` | not this device's token; malformed body |
 
 One subscription covers up to `RELAY_MACHINES_PER_SUBSCRIPTION` channels
-(10). A channel is linked to one subscription at a time: the last one a
-device of it sent. A channel that is revoked or expires frees its place.
+(10), or the number its plan states (50 for the pro plans). A channel is
+linked to one subscription at a time: the last one a device of it sent. A
+channel that is revoked or expires frees its place. When a subscription
+changes to a plan that covers fewer channels than it has linked, the
+channels linked first stay served; the others answer `403 machine_limit`,
+to the device's proof and to the requester's `POST …/requests` alike,
+until a place is freed.
 
 **Notifications.** `POST /api/appstore/notifications` takes App Store
 Server Notifications v2 (`{"signedPayload": …}`), verified like the

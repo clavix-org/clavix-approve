@@ -1319,6 +1319,7 @@ class HttpLimitsTest(unittest.TestCase):
 DAY = 86400
 OTID = "2000000100"
 MONTHLY = "org.clavix.approve.personal.monthly"
+PRO = "org.clavix.approve.pro.monthly"
 
 
 class FakeApple:
@@ -1559,6 +1560,42 @@ class EntitlementTest(unittest.TestCase):
         self.assertEqual(self.send(relay=relay, ch=channels[2])[0], 200)
         self.assertEqual(self.request(relay, ch=channels[2])[1]["state"], "queued")
 
+    def test_the_pro_plan_covers_more_machines(self):
+        relay = self.make(machines=1, plan_machines={PRO: 3})
+        channels = [CH, "1" * 32, "2" * 32, "3" * 32]
+        for ch in channels[1:]:
+            LimitsTest.paired(relay, ch, agent=AGENT, phone=PHONE)
+        self.assertEqual(self.send(relay=relay)[0], 200)
+        self.assertEqual(self.send(relay=relay, ch=channels[1]),
+                         (403, {"error": "machine_limit", "limit": 1}))
+        # The upgrade: same subscription, another product, signed later.
+        for ch in channels[1:3]:
+            self.assertEqual(self.send(relay=relay, ch=ch, productId=PRO, signed=1)[0], 200)
+        self.assertEqual(self.send(relay=relay, ch=channels[3], productId=PRO, signed=1),
+                         (403, {"error": "machine_limit", "limit": 3}))
+        self.assertEqual(self.request(relay, ch=channels[2])[1]["state"], "queued")
+
+    def test_back_to_a_smaller_plan_the_first_machines_stay_served(self):
+        relay = self.make(machines=1, plan_machines={PRO: 2})
+        LimitsTest.paired(relay, "1" * 32, agent=AGENT, phone=PHONE)
+        self.assertEqual(self.send(relay=relay, productId=PRO)[0], 200)
+        self.assertEqual(self.send(relay=relay, ch="1" * 32, productId=PRO)[0], 200)
+        # The renewal is for the personal plan.
+        self.assertEqual(self.send(relay=relay, signed=1)[0], 200)
+        self.assertEqual(self.request(relay)[1]["state"], "queued")
+        limit = (403, {"error": "machine_limit", "limit": 1})
+        self.assertEqual(self.request(relay, ch="1" * 32), limit)
+        self.assertEqual(self.send(relay=relay, ch="1" * 32, signed=1), limit)
+        # The order survives a restart, and unpairing the first frees its place.
+        again = R.Relay(self.state, None, FakePush(), self.clock,
+                        entitlements=R.Entitlements(enabled=True, root=self.apple.root, machines=1,
+                                                    plan_machines={PRO: 2}))
+        self.addCleanup(again.close)
+        self.assertEqual(self.request(again)[1]["state"], "queued")
+        self.assertEqual(self.request(again, ch="1" * 32), limit)
+        again.revoke(CH, AGENT)
+        self.assertEqual(self.request(again, ch="1" * 32)[1]["state"], "queued")
+
     def test_a_channel_moves_to_another_subscription(self):
         relay = self.make(machines=1)
         self.send(relay=relay)
@@ -1649,6 +1686,8 @@ class EntitlementTest(unittest.TestCase):
         e = R.Entitlements.from_env({}, root=self.apple.root)
         self.assertEqual((e.enabled, e.bundle_id, e.products, e.sandbox, e.machines, e.grace_hours),
                          (False, "org.clavix.approve", R.APPSTORE_PRODUCTS, False, 10, 48))
+        self.assertEqual(len(e.products), 4)
+        self.assertEqual((e.machines_for(MONTHLY), e.machines_for(PRO)), (10, 50))
         e = R.Entitlements.from_env({
             "RELAY_ENTITLEMENT": "on", "RELAY_APPSTORE_BUNDLE_ID": "org.example.app",
             "RELAY_APPSTORE_PRODUCTS": " a.b , c.d ", "RELAY_APPSTORE_SANDBOX": "on",
@@ -1656,9 +1695,15 @@ class EntitlementTest(unittest.TestCase):
             root=self.apple.root)
         self.assertEqual((e.enabled, e.bundle_id, e.products, e.sandbox, e.machines, e.grace),
                          (True, "org.example.app", ("a.b", "c.d"), True, 3, 0))
+        e = R.Entitlements.from_env({"RELAY_APPSTORE_PRODUCTS": "a.b, c.d = 25",
+                                     "RELAY_MACHINES_PER_SUBSCRIPTION": "3"}, root=self.apple.root)
+        self.assertEqual((e.products, e.machines_for("a.b"), e.machines_for("c.d"), e.machines_for(PRO)),
+                         (("a.b", "c.d"), 3, 25, 3))
         for env in ({"RELAY_ENTITLEMENT": "maybe"}, {"RELAY_APPSTORE_SANDBOX": "2"},
                     {"RELAY_MACHINES_PER_SUBSCRIPTION": "0"}, {"RELAY_ENTITLEMENT_GRACE_HOURS": "-1"},
                     {"RELAY_ENTITLEMENT_GRACE_HOURS": "x"}, {"RELAY_APPSTORE_PRODUCTS": ","},
+                    {"RELAY_APPSTORE_PRODUCTS": "a.b=0"}, {"RELAY_APPSTORE_PRODUCTS": "a.b=x"},
+                    {"RELAY_APPSTORE_PRODUCTS": "a.b,a.b"}, {"RELAY_APPSTORE_PRODUCTS": "=5"},
                     {"RELAY_APPSTORE_BUNDLE_ID": "a b"}):
             with self.assertRaises(ValueError, msg=env):
                 R.Entitlements.from_env(env, root=self.apple.root)

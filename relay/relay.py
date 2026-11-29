@@ -49,12 +49,16 @@ everything is off by default, so a self-hosted relay stays free):
   RELAY_ENTITLEMENT    "on" makes a request need a subscription linked to
                        its channel (402 otherwise); "off" (default)
   RELAY_APPSTORE_BUNDLE_ID  the app's bundle id, default org.clavix.approve
-  RELAY_APPSTORE_PRODUCTS   comma-separated product ids accepted, default
-                       org.clavix.approve.personal.monthly,
-                       org.clavix.approve.personal.yearly
+  RELAY_APPSTORE_PRODUCTS   comma-separated product ids accepted, each
+                       optionally followed by "=N", the channels that
+                       plan covers. Default: the personal plans
+                       (org.clavix.approve.personal.monthly, .yearly)
+                       and the pro plans (org.clavix.approve.pro.monthly=50,
+                       .yearly=50)
   RELAY_APPSTORE_SANDBOX    "on" also accepts Sandbox transactions
                        (TestFlight); "off" (default)
-  RELAY_MACHINES_PER_SUBSCRIPTION  channels one subscription covers (10)
+  RELAY_MACHINES_PER_SUBSCRIPTION  channels a subscription covers when its
+                       plan states no number of its own (10)
   RELAY_ENTITLEMENT_GRACE_HOURS    hours a request is still served after
                        the subscription's expiry, for a renewal the
                        phone has not re-sent yet (48; 0 for none)
@@ -114,6 +118,7 @@ import datetime
 import hashlib
 import hmac
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -604,7 +609,6 @@ at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM
 # Marker extensions Apple puts on the certificates that sign App Store data.
 APPLE_LEAF_OID = x509.ObjectIdentifier("1.2.840.113635.100.6.11.1")
 APPLE_INTERMEDIATE_OID = x509.ObjectIdentifier("1.2.840.113635.100.6.2.1")
-APPSTORE_PRODUCTS = ("org.clavix.approve.personal.monthly", "org.clavix.approve.personal.yearly")
 CLOCK_SKEW = 300            # seconds a signedDate may be ahead of our clock
 MAX_JWS = 64 * 1024         # one JWS, x5c included
 MAX_X5C = 8 * 1024          # one certificate of it, base64
@@ -612,6 +616,32 @@ NOTIFICATION_BODY = 128 * 1024   # an App Store notification nests three JWS
 OTID_RE = re.compile(r"^[0-9A-Za-z._-]{1,64}$")
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.-]{1,155}$")
 ENDED_KEEP_DAYS = 30        # an entitlement no channel uses is forgotten that long after it ended
+
+# The plans, as RELAY_APPSTORE_PRODUCTS states them: "=N" is the channels a
+# plan covers, when not RELAY_MACHINES_PER_SUBSCRIPTION.
+APPSTORE_PLANS = ("org.clavix.approve.personal.monthly,org.clavix.approve.personal.yearly,"
+                  "org.clavix.approve.pro.monthly=50,org.clavix.approve.pro.yearly=50")
+
+
+def parse_plans(raw):
+    """(product ids, {product id: channels it covers}) from "id[=N],…"."""
+    products, machines = [], {}
+    for item in raw.split(","):
+        product, _, count = item.strip().partition("=")
+        product = product.strip()
+        if not product and not count:
+            continue
+        if not BUNDLE_RE.match(product) or product in products:
+            raise ValueError("RELAY_APPSTORE_PRODUCTS must list product ids")
+        products.append(product)
+        if count:
+            if not (count.strip().isascii() and count.strip().isdigit() and int(count) >= 1):
+                raise ValueError("RELAY_APPSTORE_PRODUCTS: the machines of a plan must be a number")
+            machines[product] = int(count)
+    if not products:
+        raise ValueError("RELAY_APPSTORE_PRODUCTS must list product ids")
+    return tuple(products), machines
+APPSTORE_PRODUCTS, APPSTORE_MACHINES = parse_plans(APPSTORE_PLANS)
 
 
 class JwsError(ValueError):
@@ -742,6 +772,8 @@ class Entitlements:
     products: tuple = APPSTORE_PRODUCTS
     sandbox: bool = False
     machines: int = 10
+    # Plans that cover another number of channels than `machines`.
+    plan_machines: dict = dataclasses.field(default_factory=lambda: dict(APPSTORE_MACHINES))
     grace_hours: int = 48
     root: object = None   # Apple Root CA - G3; tests inject their own
 
@@ -752,6 +784,10 @@ class Entitlements:
     @property
     def grace(self):
         return self.grace_hours * 3600
+
+    def machines_for(self, product):
+        """Channels a subscription to `product` covers."""
+        return self.plan_machines.get(product, self.machines)
 
     def environment_allowed(self, environment):
         return environment == "Production" or (self.sandbox and environment == "Sandbox")
@@ -799,11 +835,9 @@ class Entitlements:
         bundle = env.get("RELAY_APPSTORE_BUNDLE_ID", "") or cls.bundle_id
         if not BUNDLE_RE.match(bundle):
             raise ValueError("RELAY_APPSTORE_BUNDLE_ID is not a bundle id")
-        raw = env.get("RELAY_APPSTORE_PRODUCTS", "")
-        products = tuple(p.strip() for p in raw.split(",") if p.strip()) if raw else APPSTORE_PRODUCTS
-        if not products or not all(BUNDLE_RE.match(p) for p in products):
-            raise ValueError("RELAY_APPSTORE_PRODUCTS must list product ids")
+        products, plan_machines = parse_plans(env.get("RELAY_APPSTORE_PRODUCTS", "") or APPSTORE_PLANS)
         return cls(enabled=switch("RELAY_ENTITLEMENT"), bundle_id=bundle, products=products,
+                   plan_machines=plan_machines,
                    sandbox=switch("RELAY_APPSTORE_SANDBOX"),
                    machines=number("RELAY_MACHINES_PER_SUBSCRIPTION", cls.machines, 1),
                    grace_hours=number("RELAY_ENTITLEMENT_GRACE_HOURS", cls.grace_hours, 0),
@@ -866,7 +900,8 @@ class Store:
         """({eid: row}, {ch: eid})"""
         rows = {eid: dict(zip(self.ENTITLEMENT_FIELDS, rest)) for eid, *rest in self.db.execute(
             "SELECT eid, " + ", ".join(self.ENTITLEMENT_FIELDS) + " FROM entitlements")}
-        links = dict(self.db.execute("SELECT ch, eid FROM channel_entitlements"))
+        # Oldest link first: past a plan's limit, the first channels linked are served.
+        links = dict(self.db.execute("SELECT ch, eid FROM channel_entitlements ORDER BY rowid"))
         return rows, links
 
     def put_entitlement(self, eid, row):
@@ -1393,8 +1428,10 @@ class Relay:
             wait = self.request_rate.take(ch)
             if wait:
                 return limited(wait)
-            if self.entitlements.enabled and not self._entitled(ch):
-                return self.SUBSCRIPTION_REQUIRED
+            if self.entitlements.enabled:
+                refusal = self._refusal(ch)
+                if refusal:
+                    return refusal
             self._sweep()
             self._purge_pending(ch)
             now = self.now()
@@ -1502,9 +1539,26 @@ class Relay:
             grace = 0
         return row["expires"] + grace > self.now()
 
-    def _entitled(self, ch):
-        row = self.ents.get(self.links.get(ch))
-        return self._active(row, self.entitlements.grace)
+    def _over_limit(self, ch, eid, row):
+        """The plan's limit when `ch`, linked to `eid`, is past it, else
+        None. That happens after a change to a smaller plan: the channels
+        linked first stay served."""
+        limit = self.entitlements.machines_for(row["product"])
+        if self.linked[eid] <= limit:
+            return None
+        first = itertools.islice((c for c, e in self.links.items() if e == eid), limit)
+        return None if ch in first else limit
+
+    def _refusal(self, ch):
+        """Why the requests of `ch` are not served, as an answer, or None."""
+        eid = self.links.get(ch)
+        row = self.ents.get(eid)
+        if not self._active(row, self.entitlements.grace):
+            return self.SUBSCRIPTION_REQUIRED
+        limit = self._over_limit(ch, eid, row)
+        if limit is not None:
+            return 403, {"error": "machine_limit", "limit": limit}
+        return None
 
     def _record(self, tx, status, now):
         """Store what a verified transaction says, unless what is stored was
@@ -1550,11 +1604,16 @@ class Relay:
                 state = "revoked" if row["status"] == "revoked" else "expired"
                 return 402, {"error": "subscription_required", "state": state,
                              "expires": row["expires"]}
-            if self.links.get(ch) != tx.eid:
-                if self.linked[tx.eid] >= cfg.machines:
+            # The plan the relay holds, which a later JWS may have changed.
+            limit = cfg.machines_for(row["product"])
+            if self.links.get(ch) == tx.eid:
+                if self._over_limit(ch, tx.eid, row) is not None:
+                    return 403, {"error": "machine_limit", "limit": limit}
+            else:
+                if self.linked[tx.eid] >= limit:
                     log(f"channel {ch[:8]}: subscription at its machine limit")
-                    return 403, {"error": "machine_limit", "limit": cfg.machines}
-                old = self.links.get(ch)
+                    return 403, {"error": "machine_limit", "limit": limit}
+                old = self.links.pop(ch, None)   # popped: a new link is the newest
                 if old is not None:
                     self.linked[old] -= 1
                     if self.linked[old] <= 0:

@@ -80,8 +80,8 @@ struct SubscriptionSection: View {
             Text("Abonnement")
         } footer: {
             Text(hostedCount == 0 && !isActive
-                 ? "Inutile pour les machines appairées avec votre propre relais : seul le relais Clavix (approve.clavix.org) demande un abonnement. \(model.machineLimit) machines max par abonnement."
-                 : "Requis pour les machines appairées via le relais Clavix (approve.clavix.org), pas pour celles de votre propre relais. \(model.machineLimit) machines max par abonnement.")
+                 ? "Inutile pour les machines appairées avec votre propre relais : seul le relais Clavix (approve.clavix.org) demande un abonnement. \(Self.limitsText)"
+                 : "Requis pour les machines appairées via le relais Clavix (approve.clavix.org), pas pour celles de votre propre relais. \(Self.limitsText)")
         }
         .id(Self.sectionID)
 
@@ -122,11 +122,17 @@ struct SubscriptionSection: View {
 
     }
 
+    private static let limitsText =
+        "\(RelaySubscription.machineLimit) machines avec la formule Perso, \(RelaySubscription.proMachineLimit) avec la formule Pro."
+
     @ViewBuilder private func plan(_ product: Product) -> some View {
         let isCurrent = subscriptions.current?.productID == product.id
+        let isPro = RelaySubscription.isPro(product.id)
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(product.displayName).bold()
+                Text("\(isPro ? "Pro" : "Perso") — \(product.displayName)").bold()
+                Text("Jusqu’à \(RelaySubscription.machines(for: product.id)) machines")
+                    .font(.subheadline)
                 Text("\(product.displayPrice) \(product.periodText)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -150,7 +156,7 @@ struct SubscriptionSection: View {
                     if working == product.id {
                         ProgressView()
                     } else {
-                        Text("S’abonner").foregroundStyle(.white)
+                        Text(isActive ? "Choisir" : "S’abonner").foregroundStyle(.white)
                     }
                 }
                 .buttonStyle(.borderedProminent)

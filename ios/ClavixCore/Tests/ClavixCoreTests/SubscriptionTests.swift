@@ -47,6 +47,12 @@ final class SubscriptionTests: XCTestCase {
         let yearly = purchase(3, RelaySubscription.yearly, expires: 340 * day)
         XCTAssertEqual(RelaySubscription.current([trialEnded, monthly, yearly], now: now), yearly)
         XCTAssertEqual(RelaySubscription.current([trialEnded, monthly], now: now), monthly)
+        // Right after an upgrade: the pro plan, though the yearly runs longer.
+        let pro = purchase(4, RelaySubscription.proMonthly, expires: 30 * day)
+        XCTAssertEqual(RelaySubscription.current([monthly, yearly, pro], now: now), pro)
+        XCTAssertEqual(RelaySubscription.machines(for: pro.productID), 50)
+        XCTAssertEqual(RelaySubscription.machines(for: yearly.productID), 10)
+        XCTAssertEqual(RelaySubscription.machines(for: nil), 10)
         XCTAssertNil(RelaySubscription.current([trialEnded], now: now))
         XCTAssertEqual(RelaySubscription.status([trialEnded, monthly], now: now), .active(until: now.addingTimeInterval(20 * day)))
     }

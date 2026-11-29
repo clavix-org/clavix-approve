@@ -134,7 +134,7 @@ transaction where the relay does not accept them, an expired or a revoked
 one are all refused. A JWS older than the one the relay holds for the same
 subscription changes nothing, so replaying a pre-refund transaction does
 not undo the refund. What remains: one subscription is shared by at most
-`RELAY_MACHINES_PER_SUBSCRIPTION` channels (10), whoever holds them — the
+`RELAY_MACHINES_PER_SUBSCRIPTION` channels (10; 50 on a pro plan), whoever holds them — the
 JWS is a bearer proof, and a subscriber could hand theirs to friends up to
 that limit; a refund is learnt from App Store Server Notifications, or at
 the expiry if a notification is lost; requests keep being served during
