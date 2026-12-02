@@ -1,6 +1,7 @@
 // Réglages: one short page of rows, each opening its own page, as in the
 // iPhone's own Settings. All on one page, the plans, the key, the pins and
-// the journal made a long list where nothing stood out.
+// the journal made a long list where nothing stood out. The paired
+// machines are not here: each card of the main screen opens its own page.
 
 import ClavixCore
 import SwiftUI
@@ -14,6 +15,11 @@ struct SettingsView: View {
         RelaySubscription.shouldPrompt(status: subscriptions.status, pairings: model.pairings,
                                        notRequired: model.notRequired)
     }
+    /// No machine on the hosted relay, and nothing bought: the row says so
+    /// rather than « Aucun », which read as something missing.
+    private var notNeeded: Bool {
+        SubscriptionSection.hostedCount(model) == 0 && subscriptions.status?.isActive != true
+    }
 
     var body: some View {
         Form {
@@ -24,6 +30,8 @@ struct SettingsView: View {
                             Label(SubscriptionSection.statusText(subscriptions.status),
                                   systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.red)
+                        } else if notNeeded {
+                            Text("Non requis")
                         } else {
                             Text(SubscriptionSection.statusText(subscriptions.status))
                         }
@@ -31,25 +39,17 @@ struct SettingsView: View {
                         Label("Abonnement", systemImage: "creditcard")
                     }
                 }
+            } footer: {
+                if notNeeded {
+                    Text("Vos machines passent par votre propre relais : seul le relais Clavix demande un abonnement.")
+                }
             }
             Section {
-                NavigationLink { PairedMachinesView() } label: {
-                    LabeledContent {
-                        Text("\(model.pairings.count)")
-                    } label: {
-                        Label("Machines appairées", systemImage: "laptopcomputer.and.iphone")
-                    }
-                }
                 NavigationLink { RememberedServersView() } label: {
                     LabeledContent {
                         Text("\(model.remembered.pins.count)")
                     } label: {
                         Label("Serveurs retenus", systemImage: "server.rack")
-                    }
-                }
-                if model.publicKeyLine != nil {
-                    NavigationLink { DeviceKeyView() } label: {
-                        Label("Clé SSH de cet iPhone", systemImage: "key")
                     }
                 }
                 NavigationLink { JournalView() } label: {
@@ -85,36 +85,53 @@ struct SettingsView: View {
     }
 }
 
-struct PairedMachinesView: View {
+/// One machine, opened from its card on the main screen: what it is, how
+/// it reaches this iPhone, the key to install in signature mode, and
+/// « Oublier ».
+struct MachineView: View {
     @EnvironmentObject private var model: Model
-    @State private var forgetting: PairingRecord?
+    @Environment(\.dismiss) private var dismiss
+    let pairing: PairingRecord
+    @State private var forgetting = false
 
     var body: some View {
         Form {
             Section {
-                if model.pairings.isEmpty { Text("Aucune.").foregroundStyle(.secondary) }
-                ForEach(model.pairings) { p in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Model.machineName(p)).bold()
-                        Text(p.mode == .approve ? "Validation (Clavix)" : "Signature (clavix-agent)")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Chiffres \(p.fingerprint)\(p.confirmed ? "" : " (non confirmés)") · relais \(p.relay.host ?? p.relay.absoluteString)")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .swipeActions { Button("Oublier", role: .destructive) { forgetting = p } }
-                    .contextMenu { Button("Oublier cette machine", role: .destructive) { forgetting = p } }
+                MachineCard(pairing: pairing)
+            }
+            Section {
+                LabeledContent("Chiffres", value: pairing.fingerprint)
+                    .monospacedDigit()
+                LabeledContent("Relais", value: pairing.relay.host ?? pairing.relay.absoluteString)
+            }
+            if pairing.mode == .sign, let line = model.publicKeyLine {
+                Section {
+                    PublicKeyView(line: line)
+                } header: {
+                    Text("Clé SSH de cet iPhone")
+                } footer: {
+                    Text((Keys.simulated
+                          ? "Clé logicielle (simulateur). "
+                          : "Dans la puce sécurisée de l’iPhone ; chaque signature demande le verrou de l’appareil. ")
+                         + "Ajoutez cette ligne au fichier authorized_keys de chaque compte que cet iPhone doit ouvrir.")
                 }
+            }
+            Section {
+                Button("Oublier cette machine", role: .destructive) { forgetting = true }
             } footer: {
-                Text("Glissez vers la gauche pour oublier une machine : cet iPhone est retiré du relais et n’en reçoit plus de demandes. En mode signature, la clé reste valable sur les serveurs qui la listent ; retirez-la aussi de leur authorized_keys.")
+                Text(pairing.mode == .sign
+                     ? "Cet iPhone est retiré du relais et n’en reçoit plus de demandes. La clé reste valable sur les serveurs qui la listent : retirez-la aussi de leur authorized_keys."
+                     : "Cet iPhone est retiré du relais et n’en reçoit plus de demandes.")
             }
         }
-        .navigationTitle("Machines appairées")
+        .navigationTitle(Model.machineName(pairing))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Oublier \(forgetting.map(Model.machineName) ?? "cette machine") ?",
-                            isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
-                            titleVisibility: .visible) {
+        .confirmationDialog("Oublier \(Model.machineName(pairing)) ?", isPresented: $forgetting, titleVisibility: .visible) {
             Button("Oublier", role: .destructive) {
-                if let p = forgetting { Task { await model.forget(machine: p) } }
+                Task {
+                    await model.forget(machine: pairing)
+                    dismiss()
+                }
             }
         } message: {
             Text("Elle ne pourra plus rien demander à cet iPhone. Pour la retrouver, il faudra appairer à nouveau.")
@@ -145,40 +162,42 @@ struct RememberedServersView: View {
     }
 }
 
-struct DeviceKeyView: View {
-    @EnvironmentObject private var model: Model
-
-    var body: some View {
-        Form {
-            if let line = model.publicKeyLine {
-                Section {
-                    PublicKeyView(line: line)
-                } footer: {
-                    Text(Keys.simulated
-                         ? "Clé logicielle (simulateur)."
-                         : "Dans la puce sécurisée de l’iPhone ; chaque signature demande le verrou de l’appareil.")
-                }
-            }
-        }
-        .navigationTitle("Clé SSH de cet iPhone")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct JournalView: View {
     @EnvironmentObject private var model: Model
+
+    /// The entries by day, newest first, as they are stored.
+    private var days: [(day: Date, entries: [JournalEntry])] {
+        var out: [(day: Date, entries: [JournalEntry])] = []
+        for e in model.remembered.journal {
+            let day = Calendar.current.startOfDay(for: e.at)
+            if out.last?.day == day { out[out.count - 1].entries.append(e) } else { out.append((day, [e])) }
+        }
+        return out
+    }
 
     var body: some View {
         Form {
             if model.remembered.journal.isEmpty { Text("Vide.").foregroundStyle(.secondary) }
-            ForEach(model.remembered.journal) { e in
-                VStack(alignment: .leading) {
-                    Text(e.text)
-                    Text(e.at.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundStyle(.secondary)
+            ForEach(days, id: \.day) { group in
+                Section(Self.title(group.day)) {
+                    ForEach(group.entries) { e in
+                        LabeledContent {
+                            Text(e.at.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                        } label: {
+                            Text(e.text)
+                        }
+                    }
                 }
             }
         }
         .navigationTitle("Journal")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private static func title(_ day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Aujourd’hui" }
+        if calendar.isDateInYesterday(day) { return "Hier" }
+        return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     }
 }

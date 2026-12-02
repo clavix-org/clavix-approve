@@ -30,7 +30,10 @@ struct SubscriptionSection: View {
 
     private var covered: [PairingRecord] { RelaySubscription.covered(model.pairings, notRequired: model.notRequired) }
     /// Machines on the hosted relay, but for those whose relay checks no subscription.
-    private var hostedCount: Int {
+    private var hostedCount: Int { Self.hostedCount(model) }
+
+    /// Also tells Réglages whether to say « Non requis ».
+    static func hostedCount(_ model: Model) -> Int {
         model.pairings.filter { RelaySubscription.needed(by: $0) && !model.notRequired.contains(EntitlementSync.key($0)) }.count
     }
     private var isActive: Bool { subscriptions.status?.isActive == true }

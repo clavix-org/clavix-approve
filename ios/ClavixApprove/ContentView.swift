@@ -526,7 +526,15 @@ struct RequestsView: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                ForEach(model.pairings) { p in MachineCard(pairing: p) }
+                ForEach(model.pairings) { p in
+                    // An unconfirmed card has its own button, « Voir les
+                    // chiffres »: a link around it would take its taps.
+                    if p.confirmed {
+                        NavigationLink { MachineView(pairing: p) } label: { MachineCard(pairing: p) }
+                    } else {
+                        MachineCard(pairing: p)
+                    }
+                }
             }
         }
         .listSectionSpacing(.compact)
