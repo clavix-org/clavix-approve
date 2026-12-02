@@ -1,4 +1,4 @@
-// The subscription screens: the « Abonnement » sections of Réglages and
+// The subscription screens: the « Abonnement » page of Réglages and
 // the banner of the main screen. Only the hosted relay asks for a
 // subscription; the banner never shows for machines paired through
 // another relay.
@@ -7,12 +7,17 @@ import ClavixCore
 import StoreKit
 import SwiftUI
 
-/// The « Abonnement » sections of Réglages.
-struct SubscriptionSection: View {
-    /// The id of the « Abonnement » section, which the main screen's banner
-    /// scrolls to: its status, then the plans just below.
-    static let sectionID = "subscription"
+/// The « Abonnement » page of Réglages, also opened by the main screen's banner.
+struct SubscriptionView: View {
+    var body: some View {
+        Form { SubscriptionSection() }
+            .navigationTitle("Abonnement")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
+/// The « Abonnement » sections: the status, then the plans.
+struct SubscriptionSection: View {
     @EnvironmentObject private var model: Model
     @EnvironmentObject private var subscriptions: Subscriptions
     @Environment(\.purchase) private var purchase
@@ -25,7 +30,10 @@ struct SubscriptionSection: View {
 
     private var covered: [PairingRecord] { RelaySubscription.covered(model.pairings, notRequired: model.notRequired) }
     /// Machines on the hosted relay, but for those whose relay checks no subscription.
-    private var hostedCount: Int {
+    private var hostedCount: Int { Self.hostedCount(model) }
+
+    /// Also tells Réglages whether to say « Non requis ».
+    static func hostedCount(_ model: Model) -> Int {
         model.pairings.filter { RelaySubscription.needed(by: $0) && !model.notRequired.contains(EntitlementSync.key($0)) }.count
     }
     private var isActive: Bool { subscriptions.status?.isActive == true }
@@ -46,14 +54,14 @@ struct SubscriptionSection: View {
                 if refused {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                        Text(statusText)
+                        Text(Self.statusText(subscriptions.status))
                     }
                     .bold()
                     .foregroundStyle(.red)
                     .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(statusText) : le relais refuse les demandes")
+                        .accessibilityLabel("\(Self.statusText(subscriptions.status)) : le relais refuse les demandes")
                 } else {
-                    Text(statusText).bold()
+                    Text(Self.statusText(subscriptions.status)).bold()
                 }
             }
             if hostedCount > 0 {
@@ -83,7 +91,6 @@ struct SubscriptionSection: View {
                  ? "Inutile pour les machines appairées avec votre propre relais : seul le relais Clavix (approve.clavix.org) demande un abonnement. \(Self.limitsText)"
                  : "Requis pour les machines appairées via le relais Clavix (approve.clavix.org), pas pour celles de votre propre relais. \(Self.limitsText)")
         }
-        .id(Self.sectionID)
 
         Section {
             if subscriptions.products.isEmpty {
@@ -167,8 +174,9 @@ struct SubscriptionSection: View {
         .padding(.vertical, 2)
     }
 
-    private var statusText: String {
-        switch subscriptions.status {
+    /// Also the summary on the « Abonnement » row of Réglages.
+    static func statusText(_ status: ClavixCore.SubscriptionStatus?) -> String {
+        switch status {
         case nil: return "…"
         case .never: return "Aucun"
         case .expired: return "Expiré"
@@ -208,8 +216,8 @@ struct SubscriptionSection: View {
 /// before they reach this iPhone, so ssh fails on the machine.
 struct SubscriptionBanner: View {
     @EnvironmentObject private var subscriptions: Subscriptions
-    /// Set by « Voir les formules »: the main screen then opens Réglages on
-    /// the plans. A NavigationLink in a list row would add a chevron.
+    /// Set by « Voir les formules »: the main screen then opens the
+    /// « Abonnement » page. A NavigationLink in a list row would add a chevron.
     @Binding var showPlans: Bool
 
     private var offersTrial: Bool { subscriptions.status == .never || subscriptions.trialEligible }
