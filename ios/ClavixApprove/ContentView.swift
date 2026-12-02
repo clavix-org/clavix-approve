@@ -494,11 +494,9 @@ struct RequestsView: View {
                     .listRowBackground(Color.red)
             }
             // Requests first: under a long list of machines they were off screen.
+            // With none, the "searching" / "nothing pending" block takes their place.
             ForEach(model.requests) { r in
                 Section { RequestCard(request: r) }
-            }
-            Section {
-                ForEach(model.pairings) { p in MachineCard(pairing: p) }
             }
             if model.requests.isEmpty && !model.checking.isEmpty {
                 Section {
@@ -527,10 +525,13 @@ struct RequestsView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+            Section {
+                ForEach(model.pairings) { p in MachineCard(pairing: p) }
+            }
         }
         .listSectionSpacing(.compact)
         .refreshable { model.start() }
-        .navigationDestination(isPresented: $showPlans) { SettingsView(showPlans: true) }
+        .navigationDestination(isPresented: $showPlans) { SubscriptionView() }
     }
 }
 
@@ -758,110 +759,3 @@ struct Countdown: View {
 }
 
 // ---- settings ----
-
-struct SettingsView: View {
-    @EnvironmentObject private var model: Model
-    @State private var forgetting: PairingRecord?
-    /// Opened from the main screen's banner: scroll to the plans.
-    var showPlans = false
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            form
-                .task {
-                    guard showPlans else { return }
-                    // After the first layout, or the section is not there yet.
-                    try? await Task.sleep(for: .milliseconds(300))
-                    withAnimation { proxy.scrollTo(SubscriptionSection.sectionID, anchor: .top) }
-                }
-        }
-    }
-
-    private var form: some View {
-        Form {
-            if let line = model.publicKeyLine {
-                Section {
-                    PublicKeyView(line: line)
-                } header: {
-                    Text("Clé SSH de cet iPhone")
-                } footer: {
-                    Text(Keys.simulated
-                         ? "Clé logicielle (simulateur)."
-                         : "Dans la puce sécurisée de l’iPhone ; chaque signature demande le verrou de l’appareil.")
-                }
-            }
-            Section {
-                if model.pairings.isEmpty { Text("Aucune.").foregroundStyle(.secondary) }
-                ForEach(model.pairings) { p in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Model.machineName(p)).bold()
-                        Text(p.mode == .approve ? "Validation (Clavix)" : "Signature (clavix-agent)")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Chiffres \(p.fingerprint)\(p.confirmed ? "" : " (non confirmés)") · relais \(p.relay.host ?? p.relay.absoluteString)")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .swipeActions { Button("Oublier", role: .destructive) { forgetting = p } }
-                    .contextMenu { Button("Oublier cette machine", role: .destructive) { forgetting = p } }
-                }
-            } header: {
-                Text("Machines appairées")
-            } footer: {
-                Text("Glissez vers la gauche pour oublier une machine : cet iPhone est retiré du relais et n’en reçoit plus de demandes. En mode signature, la clé reste valable sur les serveurs qui la listent ; retirez-la aussi de leur authorized_keys.")
-            }
-            SubscriptionSection()
-            Section("Serveurs retenus") {
-                if model.remembered.pins.isEmpty { Text("Aucun.").foregroundStyle(.secondary) }
-                ForEach(model.remembered.pins.sorted(by: { $0.value < $1.value }), id: \.key) { fp, name in
-                    VStack(alignment: .leading) {
-                        Label(name, systemImage: "server.rack").bold()
-                        Text(fp).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
-                    }
-                    .swipeActions { Button("Oublier", role: .destructive) { model.forget(pin: fp) } }
-                }
-            }
-            Section("Journal") {
-                if model.remembered.journal.isEmpty { Text("Vide.").foregroundStyle(.secondary) }
-                ForEach(model.remembered.journal) { e in
-                    VStack(alignment: .leading) {
-                        Text(e.text)
-                        Text(e.at.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section {
-                HStack(spacing: 14) {
-                    Logo(size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Clavix Approve").font(.headline)
-                        Text(versionText).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 4)
-                Link(destination: Links.site) { Label("Site de Clavix", systemImage: "globe") }
-                Link(destination: Links.source) { Label("Code source", systemImage: "chevron.left.forwardslash.chevron.right") }
-                Link(destination: Links.threatModel) { Label("Modèle de menace", systemImage: "shield.lefthalf.filled") }
-            } header: {
-                Text("À propos")
-            } footer: {
-                Text("Clavix Approve fait partie de Clavix, client de bureau pour Vaultwarden et Bitwarden.")
-            }
-        }
-        .navigationTitle("Réglages")
-        .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Oublier \(forgetting.map(Model.machineName) ?? "cette machine") ?",
-                            isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
-                            titleVisibility: .visible) {
-            Button("Oublier", role: .destructive) {
-                if let p = forgetting { Task { await model.forget(machine: p) } }
-            }
-        } message: {
-            Text("Elle ne pourra plus rien demander à cet iPhone. Pour la retrouver, il faudra appairer à nouveau.")
-        }
-    }
-
-    private var versionText: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "Version \(v) (\(b))" + (Keys.simulated ? " — simulateur" : "")
-    }
-}
