@@ -54,7 +54,7 @@ jobs:
 
   # The native app's protocol library (ios/ClavixCore), on macOS for
   # CryptoKit and the Security framework, checked against the page's own
-  # modules in both directions (tools/ios-interop.mjs).
+  # modules in both directions (tools/ios-interop.mjs); then the app.
   ios:
     runs-on: macos-15
     timeout-minutes: 20
@@ -71,3 +71,12 @@ jobs:
           export CLAVIX_JS_VECTORS="$RUNNER_TEMP/js.json" CLAVIX_SWIFT_OUT="$RUNNER_TEMP/swift.json"
           swift test --package-path ios/ClavixCore
           node tools/ios-interop.mjs check "$RUNNER_TEMP/js.json" "$RUNNER_TEMP/swift.json"
+      # The app itself, which nothing else compiles before a TestFlight
+      # archive: for the simulator, unsigned (no team, no Local.xcconfig).
+      - name: App — build for the simulator
+        run: >
+          xcodebuild build -quiet
+          -project ios/ClavixApprove.xcodeproj -scheme ClavixApprove
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/dd"
+          CODE_SIGNING_ALLOWED=NO
