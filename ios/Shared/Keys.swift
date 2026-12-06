@@ -16,6 +16,10 @@
 //
 // On the simulator there is no Secure Enclave: software keys stand in, and
 // the app says so.
+//
+// The notification extension compiles this file too and reads the same
+// items: it lists the app's own keychain group (its application
+// identifier) as its keychain access group, so nothing had to move.
 
 import ClavixCore
 import CryptoKit
@@ -145,14 +149,19 @@ enum Keys {
 
     // ---- the channel identity ----
 
+    /// Our channel keys, nil before they were made. The notification
+    /// extension reads them this way: it never makes keys.
+    static func existingIdentity() throws -> Identity? {
+        guard let kem = Keychain.read("channel-kem"), let sig = Keychain.read("channel-sig") else { return nil }
+        let kemKey: ChannelKEMKey = simulated
+            ? try P256.KeyAgreement.PrivateKey(rawRepresentation: kem)
+            : try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: kem)
+        return Identity(kem: kemKey, sig: try Curve25519.Signing.PrivateKey(rawRepresentation: sig))
+    }
+
     /// Our channel keys, made on first use and kept across pairings.
     static func identity() throws -> Identity {
-        if let kem = Keychain.read("channel-kem"), let sig = Keychain.read("channel-sig") {
-            let kemKey: ChannelKEMKey = simulated
-                ? try P256.KeyAgreement.PrivateKey(rawRepresentation: kem)
-                : try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: kem)
-            return Identity(kem: kemKey, sig: try Curve25519.Signing.PrivateKey(rawRepresentation: sig))
-        }
+        if let existing = try existingIdentity() { return existing }
         let kemKey: ChannelKEMKey
         let kemHandle: Data
         if simulated {

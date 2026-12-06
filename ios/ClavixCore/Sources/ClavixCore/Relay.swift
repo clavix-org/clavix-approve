@@ -1,6 +1,7 @@
 // Client of the relay's HTTP API, signer side, as in web/lib/relay.js.
 // See PROTOCOL.md, "Relay API".
 
+import CryptoKit
 import Foundation
 
 public struct RelayError: Error, CustomStringConvertible {
@@ -30,6 +31,10 @@ public struct RequestEntry: Equatable, Sendable {
     public let id: String
     public let exp: Int
     public let msg: String
+
+    public init(id: String, exp: Int, msg: String) {
+        (self.id, self.exp, self.msg) = (id, exp, msg)
+    }
 }
 
 /// Calls are spaced out, whatever triggers them: a reverse proxy in front
@@ -271,5 +276,16 @@ public enum Hedge {
             }
             throw last
         }
+    }
+}
+
+/// The notification group of a channel, as the relay sends it in
+/// `apns-collapse-id` and `thread-id` (relay.py, `apns_group`): it tells
+/// the notification extension which machine woke the phone, without the
+/// push naming the channel.
+public enum PushGroup {
+    public static func of(ch: String) -> String {
+        let digest = SHA256.hash(data: Data("clavix-approve/apns-group\u{0}".utf8) + Data(ch.utf8))
+        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(32))
     }
 }

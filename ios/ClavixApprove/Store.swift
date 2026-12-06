@@ -36,6 +36,8 @@ enum Store {
     }
 
     static func save(_ r: Remembered) {
+        // The notification extension names hosts from its own copy.
+        HostNames.save(r.pins)
         guard let data = try? JSONEncoder().encode(r) else { return }
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
