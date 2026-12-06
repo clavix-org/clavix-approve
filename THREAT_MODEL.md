@@ -216,6 +216,18 @@ and a short `ControlPersist` on the server side are outside this project.
   in a header.
 - **Metadata**: the relay and the push service (Apple's for the app)
   learn when the user authenticates, and how often.
+- **The iPhone's notification text** (app only): the push itself still
+  carries nothing of the request. When it arrives, the app's notification
+  extension reads the request from the relay with the channel keys,
+  checks it as the app does, and shows who asks for which server from
+  which machine (host names from the user's own pins; a name suggested
+  by the machine is marked unverified). That text sits in Notification
+  Center, and on the lock screen when the user's previews setting allows
+  it (by default, only once Face ID recognised them). The extension
+  shares the app's keychain group: it reads the channel keys and
+  pairings, and leaves the encrypted requests it read for the app, which
+  checks them again before showing them. It never signs or answers: the
+  keys that do need Face ID and are used by the app alone.
 - **Subscriptions** (hosted relay only): the relay learns, per
   subscription, an App Store `originalTransactionId`, the product, its
   expiry, the environment (Production or Sandbox) and which channels it

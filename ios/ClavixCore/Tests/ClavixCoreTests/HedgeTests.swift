@@ -69,3 +69,10 @@ private actor Counter {
     var value = 0
     func add() { value += 1 }
 }
+
+final class PushGroupTests: XCTestCase {
+    /// The same group as relay.py's apns_group("abc123").
+    func testMatchesTheRelay() {
+        XCTAssertEqual(PushGroup.of(ch: "abc123"), "74e297a37c8bb07c497c8ea78439246e")
+    }
+}

@@ -70,6 +70,8 @@ final class Model: ObservableObject {
             pairings = current
             journal("Appairages d’une version précédente retirés : appairez à nouveau ces machines")
         }
+        // Names given before the notification extension existed.
+        HostNames.save(remembered.pins)
     }
 
     var publicKeyLine: String? { keyBlob.map { SSH.publicKeyLine(keyBlob: $0, comment: Self.comment) } }
@@ -399,6 +401,7 @@ final class Model: ObservableObject {
         // Back in front: a proof that did not reach the relay is tried again.
         Task { await sendEntitlement() }
         guard let identity = try? Keys.identity() else { return }
+        adoptInbox(active, identity)
         // An unconfirmed pairing accepts no request: it is not even polled.
         for p in active {
             // A long-poll in flight may be dead: drop it and ask again.
@@ -479,6 +482,20 @@ final class Model: ObservableObject {
                     : "Relais injoignable, nouvel essai dans \(backoff) s.", error: true)
                 try? await Task.sleep(nanoseconds: UInt64(backoff) * 1_000_000_000)
             }
+        }
+    }
+
+    /// The requests the notification extension read when the push came:
+    /// shown at once, checked again like any other. The relay's answer,
+    /// a moment later, takes away those no longer waiting.
+    private func adoptInbox(_ active: [PairingRecord], _ identity: Identity) {
+        let t = Date().timeIntervalSince1970
+        for item in Inbox.take(now: t) {
+            guard let p = active.first(where: { $0.id == item.pairing }), !seen.contains(p.id + item.id),
+                  let ctx = context(p, identity),
+                  case .success(let view) = Signer.read(ctx, item.entry, now: t) else { continue }
+            seen.insert(p.id + item.id)
+            requests.append(PendingRequest(entry: item.entry, view: view, record: p))
         }
     }
 

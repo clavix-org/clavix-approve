@@ -99,6 +99,16 @@ a development build). A relay without an APNs key answers
 requests only while it is open. The push is content-free, as for the page,
 and time-sensitive (entitlement in `ClavixApprove.entitlements`).
 
+The push has `mutable-content`, so iOS runs the notification extension
+(`ClavixNotify/`, target ClavixNotify, `org.clavix.approve.notify`)
+before showing it: it reads the waiting request from the relay, checks
+it, writes who asks for which server into the notification, and leaves
+the request in a keychain item for the app, which shows it the moment it
+opens. Code both use is in `Shared/`. The extension lists the app's own
+keychain group (`ClavixNotify.entitlements`), so it reads the app's keys
+where they already are. The version and build number of both live in
+`Base.xcconfig`.
+
 ## Subscription (hosted relay only)
 
 Machines paired through the hosted relay, `approve.clavix.org`, need a

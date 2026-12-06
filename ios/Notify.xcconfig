@@ -1,0 +1,6 @@
+// Settings of the notification extension target: the app's, then its own
+// bundle identifier (under the app's) and entitlements.
+#include "Base.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID).notify
+CODE_SIGN_ENTITLEMENTS = ClavixNotify.entitlements
