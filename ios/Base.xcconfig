@@ -8,6 +8,6 @@ DEVELOPMENT_TEAM =
 // The app and its notification extension must carry the same version and
 // build: raise CURRENT_PROJECT_VERSION here for each TestFlight upload.
 MARKETING_VERSION = 0.2.0
-CURRENT_PROJECT_VERSION = 6
+CURRENT_PROJECT_VERSION = 7
 
 #include? "Local.xcconfig"

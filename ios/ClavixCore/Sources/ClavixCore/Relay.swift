@@ -37,20 +37,26 @@ public struct RequestEntry: Equatable, Sendable {
     }
 }
 
-/// Calls are spaced out, whatever triggers them: a reverse proxy in front
-/// of the relay may throttle a client, and ban one that insists.
+/// Calls to one URL are spaced out: the reverse proxy in front of the
+/// relay throttles a client per address and per exact URL (5 a second on
+/// the hosted relay), and bans one that insists. Each URL has its own
+/// spacing: calls to different machines (each its own channel, so its own
+/// URLs) leave together. A single queue for every call made the last of
+/// ten machines wait some 4 s for its first read.
 actor Pacer {
     static let shared = Pacer()
-    private static let gap: TimeInterval = 0.35
-    private var next = Date.distantPast
+    static let gap: TimeInterval = 0.35
+    private var next: [String: Date] = [:]
 
-    func slot() async {
+    /// `key`: the URL without its query.
+    func slot(_ key: String) async {
         // A call already given up (the app restarted its watch) takes no
         // slot: it would only delay the calls that replace it.
         if Task.isCancelled { return }
         let now = Date()
-        let at = max(now, next)
-        next = at.addingTimeInterval(Self.gap)
+        if next.count > 256 { next = next.filter { $0.value > now } }
+        let at = max(now, next[key] ?? .distantPast)
+        next[key] = at.addingTimeInterval(Self.gap)
         let delay = at.timeIntervalSince(now)
         if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1e9)) }
     }
@@ -102,12 +108,12 @@ public struct RelayClient: Sendable {
     }
 
     func call(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 30) async throws -> [String: Any]? {
-        await Pacer.shared.slot()
         var url = base.absoluteString
         while url.hasSuffix("/") { url.removeLast() }
         guard let target = URL(string: "\(url)/api/ch/\(ch)/\(path)") else {
             throw RelayError(status: 0, message: "bad relay address")
         }
+        await Pacer.shared.slot((target.host ?? "") + target.path)
         var req = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

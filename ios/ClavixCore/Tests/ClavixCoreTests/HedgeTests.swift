@@ -76,3 +76,21 @@ final class PushGroupTests: XCTestCase {
         XCTAssertEqual(PushGroup.of(ch: "abc123"), "74e297a37c8bb07c497c8ea78439246e")
     }
 }
+
+final class PacerTests: XCTestCase {
+    /// Different URLs (different machines) do not wait for each other.
+    func testDifferentURLsLeaveTogether() async {
+        let pacer = Pacer()
+        let started = Date()
+        for i in 0..<10 { await pacer.slot("relay/api/ch/\(i)/requests") }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2)
+    }
+
+    /// The same URL is still spaced out, for the proxy's per-URL limit.
+    func testSameURLIsSpacedOut() async {
+        let pacer = Pacer()
+        let started = Date()
+        for _ in 0..<3 { await pacer.slot("relay/api/ch/a/requests") }
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 2 * Pacer.gap - 0.05)
+    }
+}

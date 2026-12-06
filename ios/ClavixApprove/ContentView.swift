@@ -498,27 +498,29 @@ struct RequestsView: View {
             ForEach(model.requests) { r in
                 Section { RequestCard(request: r) }
             }
-            if model.requests.isEmpty && !model.checking.isEmpty {
-                Section {
-                    VStack(spacing: 12) {
-                        ProgressView().controlSize(.large)
-                        Text("Recherche des demandes…").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                }
-                .listRowBackground(Color.clear)
-            } else if model.requests.isEmpty {
+            // No spinner on every opening: the read usually answers within a
+            // second, and a request announced by a notification is already
+            // here. Only a slow read (Model.slowChecking) says it is looking.
+            if model.requests.isEmpty {
                 Section {
                     VStack(spacing: 12) {
                         Image(systemName: "checkmark.shield")
                             .font(.system(size: 48, weight: .light))
                             .foregroundStyle(Color.accentColor)
                         Text("Aucune demande en attente").font(.headline)
-                        Text("Les demandes de vos machines apparaîtront ici, et ne passeront qu’avec le verrou de cet iPhone.")
+                        if model.slowChecking {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Vérification auprès du relais…")
+                            }
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                        } else {
+                            Text("Les demandes de vos machines apparaîtront ici, et ne passeront qu’avec le verrou de cet iPhone.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
