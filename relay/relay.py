@@ -463,7 +463,11 @@ def apns_group(ch):
 
 
 def apns_payload(group=None):
-    aps = {"alert": APNS_ALERT, "sound": "default", "interruption-level": "time-sensitive"}
+    # mutable-content: the app's notification extension reads the request
+    # from the relay itself when the push arrives, and shows what it asks.
+    # The push still carries nothing of it.
+    aps = {"alert": APNS_ALERT, "sound": "default", "interruption-level": "time-sensitive",
+           "mutable-content": 1}
     if group:
         aps["thread-id"] = group
     return json.dumps({"aps": aps}, ensure_ascii=False, separators=(",", ":")).encode()

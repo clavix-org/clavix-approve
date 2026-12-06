@@ -541,7 +541,7 @@ class ApnsTest(unittest.TestCase):
         self.assertEqual(int(r.headers["apns-expiration"]), int(self.clock.t) + 90)
         self.assertEqual(json.loads(r.content), {"aps": {
             "alert": {"title": "Clavix", "body": "Une demande de signature attend"},
-            "sound": "default", "interruption-level": "time-sensitive"}})
+            "sound": "default", "interruption-level": "time-sensitive", "mutable-content": 1}})
         self.assertEqual(self.jwt_claims(r), ({"alg": "ES256", "kid": "KEYID12345"},
                                               {"iss": "TEAMID1234", "iat": int(self.clock.t)}))
 
