@@ -34,8 +34,15 @@ final class Model: ObservableObject {
     @Published private(set) var busy: Set<String> = []
     @Published private(set) var states: [String: MachineState] = [:]
     /// Machines whose requests are being fetched for the first time since
-    /// the app came back: the screen says it is looking, not that nothing waits.
-    @Published private(set) var checking: Set<String> = []
+    /// the app came back.
+    @Published private(set) var checking: Set<String> = [] {
+        didSet { if checking.isEmpty { slowChecking = false } }
+    }
+    /// That first read has taken more than `slowAfter` seconds: only then
+    /// does the screen say it is still looking. Most reads answer before,
+    /// and a request announced by a notification is already there (inbox).
+    @Published private(set) var slowChecking = false
+    private static let slowAfter: UInt64 = 2
     /// The pairing sheet: what the user must accept before the phone
     /// answers, then the digits to compare.
     @Published var pairingSheet: PairingSheet?
@@ -409,6 +416,14 @@ final class Model: ObservableObject {
             guard let ctx = context(p, identity) else { continue }
             if back { checking.insert(p.id) }
             polling[p.id] = Task { [weak self] in await self?.watch(ctx) }
+        }
+        if back && !checking.isEmpty {
+            slowChecking = false
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: Self.slowAfter * 1_000_000_000)
+                guard let self, !self.checking.isEmpty, !self.away else { return }
+                self.slowChecking = true
+            }
         }
     }
 
