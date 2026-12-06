@@ -61,7 +61,7 @@ public final class RelaySession: @unchecked Sendable {
     private let lock = NSLock()
     private var session = RelaySession.make()
 
-    private static func make() -> URLSession {
+    static func make() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         return URLSession(configuration: config)
@@ -173,16 +173,35 @@ public struct RelayClient: Sendable {
 
     /// Pending requests. With `wait`, the relay holds the call until the
     /// pending set differs from `known` (ids we already hold).
-    public func requests(wait: Int = 0, known: [String] = []) async throws -> [RequestEntry] {
+    public func requests(wait: Int = 0, known: [String] = [], timeout: TimeInterval? = nil) async throws -> [RequestEntry] {
         let query = wait > 0 ? "?wait=\(wait)&known=\(known.joined(separator: ","))" : ""
         // A connection that died while the phone slept must not hang: the
         // call is bounded a little past its wait.
-        let list = try await call("GET", "requests\(query)", timeout: TimeInterval(wait + 10))?["requests"] as? [Any] ?? []
+        let list = try await call("GET", "requests\(query)", timeout: timeout ?? TimeInterval(wait + 10))?["requests"] as? [Any] ?? []
         return list.compactMap { item in
             guard let e = item as? [String: Any], let id = e["id"] as? String, let msg = e["msg"] as? String,
                   let exp = e["exp"] as? NSNumber, CFGetTypeID(exp) != CFBooleanGetTypeID() else { return nil }
             return RequestEntry(id: id, exp: exp.intValue, msg: msg)
         }
+    }
+
+    /// Pending requests, read at once when the app comes to the front. A
+    /// connection opened just then sometimes stays silent for seconds (the
+    /// phone's network still waking up): rather than wait for it, a second
+    /// read on a connection of its own leaves after `hedge` seconds, and
+    /// the first answer wins. Each read is bounded by `timeout`.
+    /// `bySecond`: the second read answered first.
+    public func firstRequests(hedge: TimeInterval = 1.5, timeout: TimeInterval = 4) async throws
+        -> (requests: [RequestEntry], bySecond: Bool) {
+        let (base, ch, token) = (self.base, self.ch, self.token)
+        let read = try await Hedge.race(after: hedge) {
+            try await self.requests(timeout: timeout)
+        } second: {
+            let own = RelaySession.make()
+            defer { own.invalidateAndCancel() }
+            return try await RelayClient(base: base, ch: ch, token: token, session: own).requests(timeout: timeout)
+        }
+        return (read.value, read.bySecond)
     }
 
     public func respond(id: String, msg: String) async throws -> String {
@@ -212,6 +231,45 @@ public struct RelayClient: Sendable {
             return state(try await call("POST", "revoke", body: [:])) == "revoked"
         } catch let e as RelayError where e.status == 401 {
             return false
+        }
+    }
+}
+
+/// Two tries at the same call: the second leaves `delay` seconds after the
+/// first unless the first answered by then. The first answer wins and the
+/// other try is cancelled. A failed try waits for the other one, except a
+/// refusal (`RelayError.isFatal`), which ends both at once; when both
+/// fail, the last error is thrown.
+public enum Hedge {
+    public static func race<T: Sendable>(
+        after delay: TimeInterval,
+        first: @escaping @Sendable () async throws -> T,
+        second: @escaping @Sendable () async throws -> T
+    ) async throws -> (value: T, bySecond: Bool) {
+        @Sendable func attempt(_ op: @Sendable () async throws -> T) async -> Result<T, Error> {
+            do { return .success(try await op()) } catch { return .failure(error) }
+        }
+        return try await withThrowingTaskGroup(of: (Result<T, Error>, Bool).self) { group in
+            group.addTask { (await attempt(first), false) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1e9))
+                return (await attempt(second), true)
+            }
+            var last: Error = CancellationError()
+            while let (result, bySecond) = try await group.next() {
+                switch result {
+                case .success(let value):
+                    group.cancelAll()
+                    return (value, bySecond)
+                case .failure(let error):
+                    last = error
+                    if (error as? RelayError)?.isFatal == true || Task.isCancelled {
+                        group.cancelAll()
+                        throw error
+                    }
+                }
+            }
+            throw last
         }
     }
 }

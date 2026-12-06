@@ -430,13 +430,22 @@ final class Model: ObservableObject {
         while !Task.isCancelled {
             do {
                 let known = requests.filter { $0.record.id == p.id }.map(\.entry.id)
-                let entries = try await ctx.relay.requests(wait: wait, known: known)
+                let entries: [RequestEntry]
+                var bySecond = false
+                if wait == 0 {
+                    // Read at once: a connection that stays silent is not
+                    // waited for, a second one is opened beside it.
+                    (entries, bySecond) = try await ctx.relay.firstRequests()
+                } else {
+                    entries = try await ctx.relay.requests(wait: wait, known: known)
+                }
                 if Task.isCancelled { return }
                 await show(entries, ctx)
                 if checking.remove(p.id) != nil {
                     let took = Date().timeIntervalSince(started)
-                    if took > 3 {
-                        journal("Demandes de \(Self.machineName(p)) lues \(String(format: "%.1f", took)) s après l’ouverture")
+                    if took > 3 || bySecond {
+                        journal("Demandes de \(Self.machineName(p)) lues \(String(format: "%.1f", took)) s après l’ouverture"
+                                + (bySecond ? ", par une seconde connexion" : ""))
                     }
                 }
                 if state(of: p).isError || wait == 0 { say(p, "") }
@@ -451,6 +460,10 @@ final class Model: ObservableObject {
                 return
             } catch {
                 if Task.isCancelled { return }
+                if checking.contains(p.id) {
+                    let took = Date().timeIntervalSince(started)
+                    journal("Demandes de \(Self.machineName(p)) non lues \(String(format: "%.1f", took)) s après l’ouverture : \(describe(error))")
+                }
                 if (error as? RelayError)?.timedOut == true {
                     // A dead connection rather than a refusal: ask again at once.
                     wait = 0
