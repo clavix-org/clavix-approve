@@ -148,14 +148,19 @@ answers:
 | `200 {"ok":true,"expires":null,"required":false}` | this relay checks no subscription: the machine is never counted nor prompted for (remembered) |
 | `402 {"error":"subscription_required","state":"expired"\|"revoked"}` | « Abonnement expiré » / « révoqué » on the machine's card |
 | `403 {"error":"machine_limit","limit":10}` | « Non couverte » on the card and in Réglages, with the relay's `limit` |
-| `403 {"error":"invalid_transaction","reason":…}` | a journal line (expected for a purchase made with Xcode's StoreKit testing) |
+| `403 {"error":"invalid_transaction","reason":…}` | « Non couverte : le relais Clavix a refusé la preuve d’abonnement » on the card and in Réglages, with the `reason`, and a journal line. Expected for a purchase made with Xcode's StoreKit testing; a genuine one gets it from a relay that does not know its plan yet, or accepts no Sandbox purchase |
 | `401`, `400` | nothing more |
 
 It is sent at launch, after a purchase or a restore, on each transaction
 update, when a pairing is confirmed, and again when the app comes to the
-front if it did not get through. Only network failures, `429` and `5xx`
-are retried, with a growing pause; any other answer stands until the
-transaction changes. Approvals never wait for it.
+front if it did not get through. Network failures, `429` and `5xx` are
+retried, with a growing pause. A proof refused as `invalid_transaction`
+is sent again when the app next comes to the front, a minute after the
+first refusal at the earliest, then twice as long after each refusal, an
+hour at most: the refusal can come from the relay's configuration and go
+away without the proof changing. « Renvoyer l’abonnement au relais », in
+Réglages → Abonnement, sends it at once. Any other answer stands until
+the transaction changes. Approvals never wait for it.
 
 Without a subscription, each hosted pairing is asked once per launch
 with an empty proof: a relay that checks no subscription answers
