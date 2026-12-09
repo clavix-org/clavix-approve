@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        Task { @MainActor in self.model?.journal("Notifications indisponibles : \(error.localizedDescription)") }
+        Task { @MainActor in self.model?.journal(String(localized: "Notifications indisponibles : \(error.localizedDescription)")) }
     }
 
     /// In front, the request is already on screen: no banner.

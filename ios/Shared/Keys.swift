@@ -61,9 +61,9 @@ enum KeyError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .keychain(let s): return "trousseau indisponible (\(s))"
-        case .noKey: return "aucune clé de signature sur cet appareil"
-        case .cancelled: return "verrou non validé"
+        case .keychain(let s): return String(localized: "trousseau indisponible (\(String(s)))", table: "Shared")
+        case .noKey: return String(localized: "aucune clé de signature sur cet appareil", table: "Shared")
+        case .cancelled: return String(localized: "verrou non validé", table: "Shared")
         }
     }
 }
@@ -131,7 +131,7 @@ enum Keys {
         } else {
             let context = LAContext()
             context.localizedReason = reason
-            context.localizedCancelTitle = "Annuler"
+            context.localizedCancelTitle = String(localized: "Annuler", table: "Shared")
             let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: handle, authenticationContext: context)
             do {
                 raw = try key.signature(for: data).rawRepresentation

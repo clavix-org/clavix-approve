@@ -80,7 +80,7 @@ struct Logo: View {
 }
 
 struct BrandHeader: View {
-    var subtitle: String
+    var subtitle: LocalizedStringKey
 
     var body: some View {
         VStack(spacing: 10) {
@@ -210,7 +210,7 @@ struct PairView: View {
             try await model.open(input: code, relayText: relay)
             code = ""
         } catch {
-            self.error = "Échec : \(describe(error))."
+            self.error = String(localized: "Échec : \(describe(error)).")
         }
     }
 }
@@ -236,7 +236,7 @@ struct PairingConsentView: View {
             Form {
                 Section {
                     LabeledContent("Machine") {
-                        Text(offer.label.isEmpty ? "sans nom" : offer.label).bold()
+                        Text(offer.label.isEmpty ? String(localized: "sans nom") : offer.label).bold()
                     }
                     LabeledContent("Mode") {
                         Text(offer.mode == .approve ? "Validation" : "Signature").bold()
@@ -305,14 +305,14 @@ struct PairingConsentView: View {
         do {
             try await model.accept(offer)
         } catch {
-            self.error = "Échec : \(describe(error))."
+            self.error = String(localized: "Échec : \(describe(error)).")
         }
     }
 }
 
 struct Step: View {
     let number: Int
-    let text: String
+    let text: LocalizedStringKey
 
     var body: some View {
         HStack(spacing: 12) {
@@ -552,9 +552,10 @@ struct MachineCard: View {
     private var state: MachineState { model.state(of: pairing) }
     private var waiting: Int { model.requests.filter { $0.record.id == pairing.id }.count }
     private var stateText: String {
-        if !pairing.confirmed { return "À confirmer : comparez les chiffres" }
+        if !pairing.confirmed { return String(localized: "À confirmer : comparez les chiffres") }
         if !state.text.isEmpty { return state.text }
-        return waiting == 0 ? "Prêt" : waiting == 1 ? "1 demande en attente" : "\(waiting) demandes en attente"
+        // Singular and plural are in the catalog.
+        return waiting == 0 ? String(localized: "Prêt") : String(localized: "\(waiting) demandes en attente")
     }
     private var dotColor: Color { !pairing.confirmed ? .orange : state.isError ? .red : .green }
 
@@ -570,7 +571,7 @@ struct MachineCard: View {
                             in: RoundedRectangle(cornerRadius: 9))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(pairing.label.isEmpty ? "Machine sans nom" : pairing.label).font(.headline)
+                Text(pairing.label.isEmpty ? String(localized: "Machine sans nom") : pairing.label).font(.headline)
                 Text(pairing.mode == .approve ? "Clavix — validation des signatures" : "clavix-agent — signature par cet iPhone")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -610,7 +611,7 @@ struct RequestCard: View {
     /// The name the machine gives a host this iPhone never approved: shown
     /// as the machine's word, never as a verified name.
     private var hint: String? { known == nil ? view.hints[dest.fingerprint] : nil }
-    private var user: String { view.user ?? "(utilisateur illisible)" }
+    private var user: String { view.user ?? String(localized: "(utilisateur illisible)") }
     private var busy: Bool { model.busy.contains(request.id) }
     private var remaining: Double { max(0, Double(request.entry.exp) - model.now.timeIntervalSince1970) }
 
@@ -626,7 +627,7 @@ struct RequestCard: View {
                          ? "Connexion SSH depuis Clavix — \(Model.machineName(request.record))"
                          : "Connexion SSH — \(Model.machineName(request.record))")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text("\(user)@\(known ?? hint ?? " hôte inconnu")")
+                    Text("\(user)@\(known ?? hint ?? String(localized: " hôte inconnu"))")
                         .font(.title3.weight(.semibold))
                         .lineLimit(2)
                     if hint != nil {
@@ -645,7 +646,7 @@ struct RequestCard: View {
 
             if let key = view.requesterKey {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label("Clé : \(key.name ?? "sans nom") (\(key.type))", systemImage: "key.horizontal")
+                    Label("Clé : \(key.name ?? String(localized: "sans nom")) (\(key.type))", systemImage: "key.horizontal")
                     Text(key.fingerprint).font(.system(.caption2, design: .monospaced))
                     Text("Indiquée par l’ordinateur, qui signera lui-même après votre validation.")
                         .foregroundStyle(.secondary)
@@ -660,7 +661,7 @@ struct RequestCard: View {
                     Label("Via l’agent transféré à \(hopName(hop))",
                           systemImage: "arrow.triangle.branch")
                 }
-                Label("\(callerText), sur \(view.agent ?? "machine sans nom") — non vérifié", systemImage: "terminal")
+                Label("\(callerText), sur \(view.agent ?? String(localized: "machine sans nom")) — non vérifié", systemImage: "terminal")
                     .foregroundStyle(.secondary)
             }
             .font(.footnote)
@@ -699,19 +700,24 @@ struct RequestCard: View {
     }
 
     private var approveTitle: String {
-        let verb = request.record.mode == .approve ? "Valider" : "Approuver"
-        return known == nil ? "\(verb) et retenir" : verb
+        if request.record.mode == .approve {
+            return known == nil ? String(localized: "Valider et retenir") : String(localized: "Valider")
+        }
+        return known == nil ? String(localized: "Approuver et retenir") : String(localized: "Approuver")
     }
 
     private func hopName(_ hop: Hop) -> String {
         if let name = model.name(of: hop.fingerprint) { return name }
-        if let hint = view.hints[hop.fingerprint] { return "\(hint) (nom non vérifié, \(hop.fingerprint))" }
-        return "hôte inconnu \(hop.fingerprint)"
+        if let hint = view.hints[hop.fingerprint] { return String(localized: "\(hint) (nom non vérifié, \(hop.fingerprint))") }
+        return String(localized: "hôte inconnu \(hop.fingerprint)")
     }
 
     private var callerText: String {
-        guard let c = view.caller, c.name != nil || c.pid != nil else { return "Demandé par un processus inconnu" }
-        return "Demandé par " + (c.name ?? "un processus") + (c.pid.map { " (pid \($0))" } ?? "")
+        guard let c = view.caller, c.name != nil || c.pid != nil else { return String(localized: "Demandé par un processus inconnu") }
+        let who = c.name ?? String(localized: "un processus")
+        // The pid as plain digits: a localized number would be grouped.
+        guard let pid = c.pid else { return String(localized: "Demandé par \(who)") }
+        return String(localized: "Demandé par \(who) (pid \(String(pid)))")
     }
 
     @ViewBuilder private var unknownHost: some View {
@@ -740,7 +746,7 @@ struct RequestCard: View {
     private func run(_ work: @escaping () async throws -> Void) {
         error = nil
         Task {
-            do { try await work() } catch { self.error = "Échec : \(describe(error))." }
+            do { try await work() } catch { self.error = String(localized: "Échec : \(describe(error)).") }
         }
     }
 }
