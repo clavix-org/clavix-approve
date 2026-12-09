@@ -174,6 +174,43 @@ Manage Transactions shows, refunds and expires the purchases; the file's
 editor speeds up renewals. A purchase made this way is signed by Xcode,
 not by the App Store: the relay refuses its JWS, which is expected.
 
+## Localization
+
+Two languages: French, the one the code is written in, and English. A
+device set to any other language gets English (`DEVELOPMENT_LANGUAGE` in
+`Base.xcconfig`; the project's development region stays `fr`).
+
+The French text in the code is the key. The translations are in String
+Catalogs:
+
+| Catalog | Strings of |
+|---|---|
+| `ClavixApprove/Localizable.xcstrings` | the app |
+| `ClavixApprove/InfoPlist.xcstrings` | the camera and Face ID usage descriptions |
+| `ClavixNotify/Localizable.xcstrings` | the notification extension |
+| `Shared/Shared.xcstrings` | `Shared/`, compiled into both; read with `table: "Shared"` |
+
+To add a string:
+
+- in a SwiftUI view, a literal is enough: `Text("…")`, `Button("…")`,
+  `Label("…", …)`, `.navigationTitle("…")`, also with `\(…)` in it or as
+  both sides of a `? :`;
+- anywhere a `String` is built (the model, the journal, errors,
+  notifications, a `+` of two parts), write `String(localized: "…")`, one
+  whole sentence per string rather than pieces put together;
+- build once in Xcode, which adds the new key to the catalog, then give
+  it its English text, and its French text too (the key again): English
+  being the fallback, a key without a French value would show in English
+  on a French iPhone;
+- a count takes plural variations in the catalog (« Vary by Plural »), as
+  `%lld demandes en attente` does.
+
+The journal keeps its lines as they were written: after a change of
+language, older lines stay in the previous one. ClavixCore's own errors
+(a malformed code, a relay that cannot be reached) are in English in both
+languages. The text of the push itself comes from the relay, in French;
+the notification extension replaces it.
+
 ## Not done yet
 
 - A notification extension that would show the destination on the lock

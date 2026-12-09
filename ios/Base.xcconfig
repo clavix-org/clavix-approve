@@ -10,4 +10,10 @@ DEVELOPMENT_TEAM =
 MARKETING_VERSION = 0.2.0
 CURRENT_PROJECT_VERSION = 8
 
+// The language of a device that is set to neither French nor English:
+// this becomes CFBundleDevelopmentRegion, the bundle's fallback. The
+// project's development region, and the source language of the String
+// Catalogs, stay French.
+DEVELOPMENT_LANGUAGE = en
+
 #include? "Local.xcconfig"

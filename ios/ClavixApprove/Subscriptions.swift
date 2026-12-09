@@ -52,12 +52,12 @@ final class Subscriptions: ObservableObject {
             products = found.sorted {
                 (RelaySubscription.isPro($0.id) ? 1 : 0, $0.price) < (RelaySubscription.isPro($1.id) ? 1 : 0, $1.price)
             }
-            productsError = found.isEmpty ? "Offres indisponibles pour le moment." : nil
+            productsError = found.isEmpty ? String(localized: "Offres indisponibles pour le moment.") : nil
             if let info = found.first?.subscription {
                 trialEligible = await info.isEligibleForIntroOffer
             }
         } catch {
-            productsError = "Offres indisponibles : \(error.localizedDescription)"
+            productsError = String(localized: "Offres indisponibles : \(error.localizedDescription)")
         }
     }
 
@@ -69,12 +69,12 @@ final class Subscriptions: ObservableObject {
         switch result {
         case .success(let verification):
             guard case .verified = verification else {
-                return "Achat non vérifié par l’App Store : il n’a pas été pris en compte."
+                return String(localized: "Achat non vérifié par l’App Store : il n’a pas été pris en compte.")
             }
             await deliver(verification)
             return nil
         case .pending:
-            return "Achat en attente d’approbation. Il sera pris en compte dès qu’il sera accepté."
+            return String(localized: "Achat en attente d’approbation. Il sera pris en compte dès qu’il sera accepté.")
         case .userCancelled:
             return nil
         @unknown default:
@@ -90,11 +90,11 @@ final class Subscriptions: ObservableObject {
         } catch StoreKitError.userCancelled {
             return nil
         } catch {
-            return "Restauration impossible : \(error.localizedDescription)"
+            return String(localized: "Restauration impossible : \(error.localizedDescription)")
         }
         await refresh()
         onChange?()
-        return status?.isActive == true ? nil : "Aucun abonnement en cours sur cet identifiant Apple."
+        return status?.isActive == true ? nil : String(localized: "Aucun abonnement en cours sur cet identifiant Apple.")
     }
 
     /// A transaction, verified or not. Only a verified one counts; it is
@@ -142,13 +142,13 @@ extension Product {
     /// « par mois », « par an », from the plan's own period.
     var periodText: String {
         guard let period = subscription?.subscriptionPeriod else { return "" }
-        return "par " + period.frenchText(single: true)
+        return String(localized: "par \(period.text(single: true))")
     }
 
     /// The free trial this plan offers, when it offers one: « 14 jours d’essai gratuit ».
     var trialText: String? {
         guard let offer = subscription?.introductoryOffer, offer.paymentMode == .freeTrial else { return nil }
-        return "\(offer.period.frenchText(single: false)) d’essai gratuit"
+        return String(localized: "\(offer.period.text(single: false)) d’essai gratuit")
     }
 }
 
@@ -156,17 +156,22 @@ extension Product.SubscriptionPeriod {
     /// `single`: « mois », « an » for one unit (« par mois »); otherwise
     /// with the count (« 14 jours », « 1 mois »).
     /// Weeks are said in days: a two-week trial is « 14 jours ».
-    func frenchText(single: Bool) -> String {
-        if unit == .week { return "\(value * 7) jours" }
-        let word: (singular: String, plural: String)
-        switch unit {
-        case .day: word = ("jour", "jours")
-        case .week: word = ("semaine", "semaines")
-        case .month: word = ("mois", "mois")
-        case .year: word = ("an", "ans")
-        @unknown default: word = ("période", "périodes")
+    /// Singular and plural of the counted forms are in the catalog.
+    func text(single: Bool) -> String {
+        if unit == .week { return String(localized: "\(value * 7) jours") }
+        if single && value == 1 {
+            switch unit {
+            case .day: return String(localized: "jour")
+            case .month: return String(localized: "mois")
+            case .year: return String(localized: "an")
+            default: return String(localized: "période")
+            }
         }
-        if single && value == 1 { return word.singular }
-        return "\(value) \(value > 1 ? word.plural : word.singular)"
+        switch unit {
+        case .day: return String(localized: "\(value) jours")
+        case .month: return String(localized: "\(value) mois")
+        case .year: return String(localized: "\(value) ans")
+        default: return String(localized: "\(value) périodes")
+        }
     }
 }

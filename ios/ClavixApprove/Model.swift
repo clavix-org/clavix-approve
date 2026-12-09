@@ -75,7 +75,7 @@ final class Model: ObservableObject {
         if current.count != pairings.count {
             try? Keys.save(pairings: current)
             pairings = current
-            journal("Appairages d’une version précédente retirés : appairez à nouveau ces machines")
+            journal(String(localized: "Appairages d’une version précédente retirés : appairez à nouveau ces machines"))
         }
         // Names given before the notification extension existed.
         HostNames.save(remembered.pins)
@@ -98,7 +98,7 @@ final class Model: ObservableObject {
     func forget(pin fingerprint: String) {
         guard let name = remembered.pins.removeValue(forKey: fingerprint) else { return }
         Store.save(remembered)
-        journal("Hôte oublié : \(name)")
+        journal(String(localized: "Hôte oublié : \(name)"))
     }
 
     private func say(_ record: PairingRecord, _ text: String, error: Bool = false) {
@@ -106,7 +106,7 @@ final class Model: ObservableObject {
     }
 
     static func machineName(_ record: PairingRecord) -> String {
-        record.label.isEmpty ? "machine sans nom" : record.label
+        record.label.isEmpty ? String(localized: "machine sans nom") : record.label
     }
 
     // ---- pairing ----
@@ -122,7 +122,7 @@ final class Model: ObservableObject {
             relay = linked
         } else {
             let text = relayText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { throw AppError("indiquez l’adresse du relais, ou scannez le QR code") }
+            guard !text.isEmpty else { throw AppError(String(localized: "indiquez l’adresse du relais, ou scannez le QR code")) }
             relay = try RelayAddress.parse(text)
         }
         pairingSheet = .consent(try await Signer.open(relay: relay, code: code))
@@ -179,8 +179,8 @@ final class Model: ObservableObject {
         pairings = next
         pairingSheet = .digits(confirmed)
         journal(record.mode == .approve
-                ? "Appairé en validation avec \(Self.machineName(record))"
-                : "Appairé avec \(Self.machineName(record))")
+                ? String(localized: "Appairé en validation avec \(Self.machineName(record))")
+                : String(localized: "Appairé avec \(Self.machineName(record))"))
         for old in replaced {
             stopWatching(old)
             states[old.id] = nil
@@ -196,7 +196,7 @@ final class Model: ObservableObject {
     /// the channel and the pairing forgotten.
     func reject(_ record: PairingRecord) async {
         pairingSheet = nil
-        journal("Appairage avec \(Self.machineName(record)) refusé : les chiffres différaient")
+        journal(String(localized: "Appairage avec \(Self.machineName(record)) refusé : les chiffres différaient"))
         await forget(machine: record)
     }
 
@@ -206,10 +206,10 @@ final class Model: ObservableObject {
         stopWatching(p)
         do {
             let deleted = try await RelayClient(base: p.relay, ch: p.ch, token: p.token).revoke()
-            journal(deleted ? "\(Self.machineName(p)) oubliée, appareil retiré du relais"
-                            : "\(Self.machineName(p)) oubliée (le relais ne la connaissait plus)")
+            journal(deleted ? String(localized: "\(Self.machineName(p)) oubliée, appareil retiré du relais")
+                            : String(localized: "\(Self.machineName(p)) oubliée (le relais ne la connaissait plus)"))
         } catch {
-            journal("\(Self.machineName(p)) oubliée sans joindre le relais : \(describe(error))")
+            journal(String(localized: "\(Self.machineName(p)) oubliée sans joindre le relais : \(describe(error))"))
         }
         let next = pairings.filter { $0.id != p.id }
         try? Keys.save(pairings: next)
@@ -242,12 +242,12 @@ final class Model: ObservableObject {
                     .subscribeAPNs(deviceToken: token, sandbox: sandbox)
                 if state == "unsupported" {
                     // The relay has no APNs key: not an error, and not worth retrying.
-                    journal("Le relais de \(Self.machineName(p)) n’envoie pas de notifications à l’appli : ouvrez-la pour voir les demandes")
+                    journal(String(localized: "Le relais de \(Self.machineName(p)) n’envoie pas de notifications à l’appli : ouvrez-la pour voir les demandes"))
                 }
             } catch let e as RelayError where e.status == 400 {
-                journal("Le relais de \(Self.machineName(p)) ne sait pas encore réveiller l’appli : ouvrez-la pour voir les demandes")
+                journal(String(localized: "Le relais de \(Self.machineName(p)) ne sait pas encore réveiller l’appli : ouvrez-la pour voir les demandes"))
             } catch {
-                journal("Notifications non enregistrées pour \(Self.machineName(p)) : \(describe(error))")
+                journal(String(localized: "Notifications non enregistrées pour \(Self.machineName(p)) : \(describe(error))"))
             }
         }
     }
@@ -282,19 +282,17 @@ final class Model: ObservableObject {
               d.transactionID == current.transactionID else { return nil }
         switch d.outcome {
         case .machineLimit(let limit):
-            return "Non couverte : l’abonnement couvre déjà \(limit ?? machineLimit) machines. "
-                + (canUpgrade
-                   ? "Oubliez-en une dans Réglages, ou passez à la formule Pro (\(RelaySubscription.proMachineLimit) machines)."
-                   : "Oubliez-en une dans Réglages pour couvrir celle-ci.")
+            return canUpgrade
+                ? String(localized: "Non couverte : l’abonnement couvre déjà \(limit ?? machineLimit) machines. Oubliez-en une dans Réglages, ou passez à la formule Pro (\(RelaySubscription.proMachineLimit) machines).")
+                : String(localized: "Non couverte : l’abonnement couvre déjà \(limit ?? machineLimit) machines. Oubliez-en une dans Réglages pour couvrir celle-ci.")
         case .ended(let revoked):
             return revoked
-                ? "Abonnement révoqué : le relais Clavix ne transmet plus les demandes de cette machine."
-                : "Abonnement expiré : le relais Clavix ne transmet plus les demandes de cette machine."
+                ? String(localized: "Abonnement révoqué : le relais Clavix ne transmet plus les demandes de cette machine.")
+                : String(localized: "Abonnement expiré : le relais Clavix ne transmet plus les demandes de cette machine.")
         case .invalidTransaction(let reason):
             // Not served, though a subscription is in force: said here,
             // or the machine stops working with nothing to explain it.
-            return "Non couverte : le relais Clavix a refusé la preuve d’abonnement (\(Self.refusalText(reason))). "
-                + "L’appli la renvoie d’elle-même ; les demandes de cette machine ne sont pas transmises en attendant."
+            return String(localized: "Non couverte : le relais Clavix a refusé la preuve d’abonnement (\(Self.refusalText(reason))). L’appli la renvoie d’elle-même ; les demandes de cette machine ne sont pas transmises en attendant.")
         default:
             return nil
         }
@@ -304,10 +302,10 @@ final class Model: ObservableObject {
     /// is one the user can make sense of.
     static func refusalText(_ reason: String?) -> String {
         switch reason {
-        case "product": return "il ne connaît pas encore cette formule"
-        case "environment": return "il n’accepte pas les achats de test"
-        case let other?: return "motif : \(other)"
-        case nil: return "sans motif"
+        case "product": return String(localized: "il ne connaît pas encore cette formule")
+        case "environment": return String(localized: "il n’accepte pas les achats de test")
+        case let other?: return String(localized: "motif : \(other)")
+        case nil: return String(localized: "sans motif")
         }
     }
 
@@ -386,16 +384,18 @@ final class Model: ObservableObject {
         let name = Self.machineName(p)
         switch outcome {
         case .accepted where previous?.isInvalidTransaction == true:
-            journal("Abonnement : preuve d’achat acceptée par le relais de \(name), la machine est couverte")
+            journal(String(localized: "Abonnement : preuve d’achat acceptée par le relais de \(name), la machine est couverte"))
         case .machineLimit(let limit):
-            journal("Abonnement : \(name) n’est pas couverte, limite de \(limit ?? machineLimit) machines atteinte")
+            journal(String(localized: "Abonnement : \(name) n’est pas couverte, limite de \(limit ?? machineLimit) machines atteinte"))
         case .ended(let revoked):
-            journal("Abonnement \(revoked ? "révoqué" : "expiré") selon le relais de \(name)")
+            journal(revoked ? String(localized: "Abonnement révoqué selon le relais de \(name)")
+                            : String(localized: "Abonnement expiré selon le relais de \(name)"))
         case .invalidTransaction(let reason):
             // Expected for a purchase made with Xcode's StoreKit testing.
-            journal("Preuve d’achat refusée par le relais de \(name)" + (reason.map { " (\($0))" } ?? ""))
+            journal(reason.map { String(localized: "Preuve d’achat refusée par le relais de \(name) (\($0))") }
+                    ?? String(localized: "Preuve d’achat refusée par le relais de \(name)"))
         case .refused(status: 400):
-            journal("Abonnement non transmis pour \(name) : le relais a refusé la requête")
+            journal(String(localized: "Abonnement non transmis pour \(name) : le relais a refusé la requête"))
         default:
             // Accepted, not required, a failure retried later, or a 401
             // (the pairing is gone, which its card already says).
@@ -500,8 +500,10 @@ final class Model: ObservableObject {
                 if checking.remove(p.id) != nil {
                     let took = Date().timeIntervalSince(started)
                     if took > 3 || bySecond {
-                        journal("Demandes de \(Self.machineName(p)) lues \(String(format: "%.1f", took)) s après l’ouverture"
-                                + (bySecond ? ", par une seconde connexion" : ""))
+                        let seconds = String(format: "%.1f", took)
+                        journal(bySecond
+                                ? String(localized: "Demandes de \(Self.machineName(p)) lues \(seconds) s après l’ouverture, par une seconde connexion")
+                                : String(localized: "Demandes de \(Self.machineName(p)) lues \(seconds) s après l’ouverture"))
                     }
                 }
                 if state(of: p).isError || wait == 0 { say(p, "") }
@@ -511,14 +513,14 @@ final class Model: ObservableObject {
                 if Task.isCancelled { return }
                 checking.remove(p.id)
                 say(p, e.status == 401
-                    ? "Retirée : le relais ne connaît plus cet appairage. Oubliez-la dans Réglages, ou appairez à nouveau."
-                    : "Arrêt : \(describe(e)). Si cela persiste, appairez à nouveau.", error: true)
+                    ? String(localized: "Retirée : le relais ne connaît plus cet appairage. Oubliez-la dans Réglages, ou appairez à nouveau.")
+                    : String(localized: "Arrêt : \(describe(e)). Si cela persiste, appairez à nouveau."), error: true)
                 return
             } catch {
                 if Task.isCancelled { return }
                 if checking.contains(p.id) {
-                    let took = Date().timeIntervalSince(started)
-                    journal("Demandes de \(Self.machineName(p)) non lues \(String(format: "%.1f", took)) s après l’ouverture : \(describe(error))")
+                    let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
+                    journal(String(localized: "Demandes de \(Self.machineName(p)) non lues \(seconds) s après l’ouverture : \(describe(error))"))
                 }
                 if (error as? RelayError)?.timedOut == true {
                     // A dead connection rather than a refusal: ask again at once.
@@ -531,8 +533,8 @@ final class Model: ObservableObject {
                 let first = (error as? RelayError)?.status == 0 ? 1 : 5
                 backoff = min(backoff > 0 ? backoff * 2 : first, 60)
                 say(p, (error as? RelayError)?.status == 429
-                    ? "Trop de requêtes, reprise dans \(backoff) s."
-                    : "Relais injoignable, nouvel essai dans \(backoff) s.", error: true)
+                    ? String(localized: "Trop de requêtes, reprise dans \(backoff) s.")
+                    : String(localized: "Relais injoignable, nouvel essai dans \(backoff) s."), error: true)
                 try? await Task.sleep(nanoseconds: UInt64(backoff) * 1_000_000_000)
             }
         }
@@ -567,8 +569,8 @@ final class Model: ObservableObject {
                 if !state(of: p).isError { say(p, "") }
             case .failure(let reason):
                 // Nothing trustworthy to show: refuse without asking.
-                let sent = (try? await Signer.deny(ctx, entry, reason: reason.rawValue)) ?? "non envoyé"
-                journal("Demande de \(Self.machineName(p)) écartée (\(reason.rawValue), \(sent))")
+                let sent = (try? await Signer.deny(ctx, entry, reason: reason.rawValue)) ?? String(localized: "non envoyé")
+                journal(String(localized: "Demande de \(Self.machineName(p)) écartée (\(reason.rawValue), \(sent))"))
             }
         }
     }
@@ -579,7 +581,7 @@ final class Model: ObservableObject {
         let expired = requests.filter { Double($0.entry.exp) <= t && !busy.contains($0.id) }
         for r in expired {
             requests.removeAll { $0.id == r.id }
-            journal("Demande expirée sans réponse")
+            journal(String(localized: "Demande expirée sans réponse"))
         }
     }
 
@@ -589,18 +591,18 @@ final class Model: ObservableObject {
         guard let ctx = context(r.record) else { return }
         try await settle(r) {
             _ = try await Signer.deny(ctx, r.entry, reason: "user")
-            self.journal("Refusé : \(r.view.user ?? "?")@\(self.name(of: r.view.destination.fingerprint) ?? r.view.destination.fingerprint)")
+            self.journal(String(localized: "Refusé : \(r.view.user ?? "?")@\(self.name(of: r.view.destination.fingerprint) ?? r.view.destination.fingerprint)"))
         }
     }
 
     /// `newName` is required when the destination is not pinned yet; it is
     /// pinned only once the lock has been passed and the answer sent.
     func approve(_ r: PendingRequest, newName: String?) async throws {
-        guard let ctx = context(r.record) else { throw AppError("la clé de cet appairage manque sur cet iPhone") }
+        guard let ctx = context(r.record) else { throw AppError(String(localized: "la clé de cet appairage manque sur cet iPhone")) }
         let fp = r.view.destination.fingerprint
         let known = name(of: fp)
         let chosen = known ?? newName?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64).description ?? ""
-        guard !chosen.isEmpty else { throw AppError("donnez un nom à ce serveur") }
+        guard !chosen.isEmpty else { throw AppError(String(localized: "donnez un nom à ce serveur")) }
         let user = r.view.user ?? "?"
         let mode = r.record.mode
         try await settle(r) {
@@ -609,12 +611,12 @@ final class Model: ObservableObject {
             switch mode {
             case .sign:
                 let data = r.view.data
-                let reason = "Approuver la connexion à \(user)@\(chosen)"
+                let reason = String(localized: "Approuver la connexion à \(user)@\(chosen)")
                 let signature = try await Task.detached { try Keys.sign(data, reason: reason) }.value
                 outcome = try await Signer.approve(ctx, r.entry, signatureBlob: signature)
             case .approve:
                 let data = Signer.approvalData(ctx, r.entry)
-                let reason = "Valider la connexion de \(Self.machineName(r.record)) à \(user)@\(chosen)"
+                let reason = String(localized: "Valider la connexion de \(Self.machineName(r.record)) à \(user)@\(chosen)")
                 let proof = try await Task.detached { try Keys.approve(data, reason: reason) }.value
                 outcome = try await Signer.sendApproval(ctx, r.entry, proofBlob: proof)
             }
@@ -623,13 +625,16 @@ final class Model: ObservableObject {
                 Store.save(self.remembered)
             }
             let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
-            let verb = mode == .approve ? "Validé" : "Approuvé"
             if outcome == "accepted" {
-                self.journal("\(verb) : \(user)@\(chosen) (\(seconds) s)")
+                self.journal(mode == .approve
+                             ? String(localized: "Validé : \(user)@\(chosen) (\(seconds) s)")
+                             : String(localized: "Approuvé : \(user)@\(chosen) (\(seconds) s)"))
             } else {
                 // Expired, or withdrawn because the desktop answered first.
-                self.journal("\(verb) trop tard : \(user)@\(chosen) (\(outcome))")
-                self.say(r.record, "Trop tard : la demande n’attendait plus de réponse.")
+                self.journal(mode == .approve
+                             ? String(localized: "Validé trop tard : \(user)@\(chosen) (\(outcome))")
+                             : String(localized: "Approuvé trop tard : \(user)@\(chosen) (\(outcome))"))
+                self.say(r.record, String(localized: "Trop tard : la demande n’attendait plus de réponse."))
             }
         }
     }
@@ -676,9 +681,9 @@ struct AppError: LocalizedError {
 
 func describe(_ error: Error) -> String {
     if let e = error as? RelayError {
-        if e.status == 401 { return "le relais ne reconnaît pas cet appareil" }
+        if e.status == 401 { return String(localized: "le relais ne reconnaît pas cet appareil") }
         if e.status == 0 { return e.message }
-        return "le relais a répondu \(e.status)"
+        return String(localized: "le relais a répondu \(e.status)")
     }
     if let e = error as? CoreError { return e.description }
     return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

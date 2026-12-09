@@ -85,9 +85,10 @@ enum Reader {
                 guard case .success(let view) = Signer.read(ctx, entry, now: now) else { continue }
                 items.append(InboxItem(pairing: p.ch + p.signer, id: entry.id, exp: entry.exp, msg: entry.msg))
                 let fp = view.destination.fingerprint
-                let host = names[fp] ?? view.hints[fp].map { "\($0) (nom non vérifié)" } ?? "hôte inconnu"
+                let host = names[fp] ?? view.hints[fp].map { String(localized: "\($0) (nom non vérifié)") }
+                    ?? String(localized: "hôte inconnu")
                 found.append(Found(user: view.user ?? "?", host: host,
-                                   machine: p.label.isEmpty ? "machine sans nom" : p.label, mode: p.mode))
+                                   machine: p.label.isEmpty ? String(localized: "machine sans nom") : p.label, mode: p.mode))
             }
         }
         Inbox.add(items)
@@ -96,18 +97,26 @@ enum Reader {
 }
 
 enum Wording {
+    /// The body of the relay's push (relay.py, APNS_ALERT).
+    private static let relayBody = "Une demande de signature attend"
+
     static func fill(_ content: UNMutableNotificationContent, with found: [Found]) {
-        guard let first = found.first else { return }  // the push's own text stays
+        guard let first = found.first else {
+            // The push's own text stays. The relay writes it in French:
+            // the same words, in the device's language.
+            if content.body == relayBody { content.body = String(localized: "Une demande de signature attend") }
+            return
+        }
         if found.count == 1 {
             content.title = "\(first.user)@\(first.host)"
-            content.subtitle = "Depuis \(first.machine)"
+            content.subtitle = String(localized: "Depuis \(first.machine)")
             content.body = first.mode == .approve
-                ? "Touchez pour valider la connexion avec Face ID."
-                : "Touchez pour approuver la connexion avec Face ID."
+                ? String(localized: "Touchez pour valider la connexion avec Face ID.")
+                : String(localized: "Touchez pour approuver la connexion avec Face ID.")
         } else {
-            content.title = "\(found.count) connexions en attente"
+            content.title = String(localized: "\(found.count) connexions en attente")
             content.subtitle = ""
-            content.body = found.prefix(4).map { "\($0.user)@\($0.host), depuis \($0.machine)" }
+            content.body = found.prefix(4).map { String(localized: "\($0.user)@\($0.host), depuis \($0.machine)") }
                 .joined(separator: "\n")
         }
     }

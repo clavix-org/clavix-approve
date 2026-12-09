@@ -81,7 +81,7 @@ struct SettingsView: View {
     private var versionText: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "Version \(v) (\(b))" + (Keys.simulated ? " — simulateur" : "")
+        return Keys.simulated ? String(localized: "Version \(v) (\(b)) — simulateur") : String(localized: "Version \(v) (\(b))")
     }
 }
 
@@ -110,10 +110,9 @@ struct MachineView: View {
                 } header: {
                     Text("Clé SSH de cet iPhone")
                 } footer: {
-                    Text((Keys.simulated
-                          ? "Clé logicielle (simulateur). "
-                          : "Dans la puce sécurisée de l’iPhone ; chaque signature demande le verrou de l’appareil. ")
-                         + "Ajoutez cette ligne au fichier authorized_keys de chaque compte que cet iPhone doit ouvrir.")
+                    Text(Keys.simulated
+                         ? "Clé logicielle (simulateur). Ajoutez cette ligne au fichier authorized_keys de chaque compte que cet iPhone doit ouvrir."
+                         : "Dans la puce sécurisée de l’iPhone ; chaque signature demande le verrou de l’appareil. Ajoutez cette ligne au fichier authorized_keys de chaque compte que cet iPhone doit ouvrir.")
                 }
             }
             Section {
@@ -196,8 +195,8 @@ struct JournalView: View {
 
     private static func title(_ day: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Aujourd’hui" }
-        if calendar.isDateInYesterday(day) { return "Hier" }
+        if calendar.isDateInToday(day) { return String(localized: "Aujourd’hui") }
+        if calendar.isDateInYesterday(day) { return String(localized: "Hier") }
         return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     }
 }

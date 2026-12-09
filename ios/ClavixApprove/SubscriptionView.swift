@@ -123,7 +123,7 @@ struct SubscriptionSection: View {
             }
             .disabled(working != nil)
         } header: {
-            Text(trial.map { "Formules — \($0)" } ?? "Formules")
+            Text(trial.map { String(localized: "Formules — \($0)") } ?? String(localized: "Formules"))
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let message {
@@ -139,14 +139,14 @@ struct SubscriptionSection: View {
     }
 
     private static let limitsText =
-        "\(RelaySubscription.machineLimit) machines avec la formule Perso, \(RelaySubscription.proMachineLimit) avec la formule Pro."
+        String(localized: "\(RelaySubscription.machineLimit) machines avec la formule Perso, \(RelaySubscription.proMachineLimit) avec la formule Pro.")
 
     @ViewBuilder private func plan(_ product: Product) -> some View {
         let isCurrent = subscriptions.current?.productID == product.id
         let isPro = RelaySubscription.isPro(product.id)
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(isPro ? "Pro" : "Perso") — \(product.displayName)").bold()
+                Text("\(isPro ? "Pro" : String(localized: "Perso")) — \(product.displayName)").bold()
                 Text("Jusqu’à \(RelaySubscription.machines(for: product.id)) machines")
                     .font(.subheadline)
                 Text("\(product.displayPrice) \(product.periodText)")
@@ -187,21 +187,23 @@ struct SubscriptionSection: View {
     static func statusText(_ status: ClavixCore.SubscriptionStatus?) -> String {
         switch status {
         case nil: return "…"
-        case .never: return "Aucun"
-        case .expired: return "Expiré"
+        case .never: return String(localized: "Aucun")
+        case .expired: return String(localized: "Expiré")
         case .trial(let until):
-            return until.map { "Essai gratuit jusqu’au \(Self.day($0))" } ?? "Essai gratuit"
+            return until.map { String(localized: "Essai gratuit jusqu’au \(Self.day($0))") } ?? String(localized: "Essai gratuit")
         case .active(let until):
-            return until.map { "Actif jusqu’au \(Self.day($0))" } ?? "Actif"
+            return until.map { String(localized: "Actif jusqu’au \(Self.day($0))") } ?? String(localized: "Actif")
         }
     }
 
     private static func day(_ date: Date) -> String { date.formatted(date: .long, time: .omitted) }
 
     private var legalText: String {
-        "Abonnement à renouvellement automatique, payé avec votre compte Apple à la confirmation de l’achat, ou à la fin de l’essai gratuit s’il y en a un. "
-            + "Il se renouvelle au même prix pour la même durée, sauf résiliation au moins 24 heures avant la fin de la période en cours. "
-            + "Résiliable à tout moment dans Réglages > Identifiant Apple > Abonnements."
+        String(localized: """
+            Abonnement à renouvellement automatique, payé avec votre compte Apple à la confirmation de l’achat, ou à la fin de l’essai gratuit s’il y en a un. \
+            Il se renouvelle au même prix pour la même durée, sauf résiliation au moins 24 heures avant la fin de la période en cours. \
+            Résiliable à tout moment dans Réglages > Identifiant Apple > Abonnements.
+            """)
     }
 
     private func run(_ id: String, _ work: @escaping () async throws -> String?) {
@@ -213,7 +215,7 @@ struct SubscriptionSection: View {
             } catch StoreKitError.userCancelled {
                 message = nil
             } catch {
-                message = "Achat impossible : \(error.localizedDescription)"
+                message = String(localized: "Achat impossible : \(error.localizedDescription)")
             }
             working = nil
         }
@@ -239,8 +241,9 @@ struct SubscriptionBanner: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
-            Text("Sans abonnement, les machines appairées via approve.clavix.org n’envoient pas de demandes à cet iPhone. Celles de votre propre relais n’en ont pas besoin."
-                 + (offersTrial ? " 14 jours d’essai gratuit." : ""))
+            Text(offersTrial
+                 ? "Sans abonnement, les machines appairées via approve.clavix.org n’envoient pas de demandes à cet iPhone. Celles de votre propre relais n’en ont pas besoin. 14 jours d’essai gratuit."
+                 : "Sans abonnement, les machines appairées via approve.clavix.org n’envoient pas de demandes à cet iPhone. Celles de votre propre relais n’en ont pas besoin.")
                 .font(.footnote)
                 .opacity(0.9)
             Button {
