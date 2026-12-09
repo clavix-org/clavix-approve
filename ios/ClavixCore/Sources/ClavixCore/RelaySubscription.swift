@@ -158,9 +158,12 @@ public enum EntitlementOutcome: Equatable, Sendable {
     /// `403 machine_limit`: this subscription already covers `limit`
     /// machines (nil: the relay did not say).
     case machineLimit(limit: Int?)
-    /// `403 invalid_transaction`: the relay could not verify the proof. A
-    /// transaction signed by Xcode's StoreKit testing gets this, as does
-    /// the empty probe (`EntitlementSync.pending`).
+    /// `403 invalid_transaction`: the relay could not verify the proof, or
+    /// will not take it (`reason`). A transaction signed by Xcode's
+    /// StoreKit testing gets this, as does the empty probe
+    /// (`EntitlementSync.pending`); so does a genuine one the relay is not
+    /// configured for (a plan it does not know yet, a Sandbox purchase),
+    /// which is why a real proof is sent again later (`EntitlementSync.isDue`).
     case invalidTransaction(reason: String?)
     /// Refused for good with this proof (400, 401, or a relay that does
     /// not know the call): not sent again before the proof changes.
@@ -183,9 +186,15 @@ public enum EntitlementOutcome: Equatable, Sendable {
         }
     }
 
-    /// Whether the relay has decided, for this proof: everything but a
-    /// failure is final until the proof changes, so nothing loops.
+    /// Whether the relay answered at all: everything but a failure. Which
+    /// answers are sent again, and when, is `EntitlementSync.isDue`.
     public var isSettled: Bool { self != .failed }
+
+    /// `invalid_transaction`, whatever the reason.
+    public var isInvalidTransaction: Bool {
+        if case .invalidTransaction = self { return true }
+        return false
+    }
 
     /// Whether the answer says the relay checks subscriptions (nil: it
     /// says nothing about it).
@@ -203,9 +212,14 @@ public enum EntitlementOutcome: Equatable, Sendable {
 public struct EntitlementDelivery: Equatable, Sendable {
     public let transactionID: UInt64?
     public let outcome: EntitlementOutcome
+    /// When the relay gave that answer.
+    public let at: Date
+    /// How many times in a row it refused this proof as invalid: what
+    /// spaces the next attempts out (`EntitlementSync.retryDelay`).
+    public let refusals: Int
 
-    public init(transactionID: UInt64?, outcome: EntitlementOutcome) {
-        (self.transactionID, self.outcome) = (transactionID, outcome)
+    public init(transactionID: UInt64?, outcome: EntitlementOutcome, at: Date = Date(), refusals: Int = 0) {
+        (self.transactionID, self.outcome, self.at, self.refusals) = (transactionID, outcome, at, refusals)
     }
 }
 
@@ -216,8 +230,48 @@ public enum EntitlementSync {
     /// The proof sent without a subscription.
     public static let probe = ""
 
+    /// How long an `invalid_transaction` answer to a real proof stands
+    /// before the proof is sent again: a minute after the first refusal,
+    /// twice as long after each one that follows, an hour at most.
+    public static func retryDelay(refusals: Int) -> TimeInterval {
+        min(60 * pow(2, Double(min(max(refusals, 1), 12) - 1)), 3600)
+    }
+
+    /// Whether the proof `last` answered must be sent again, the
+    /// transaction being the same. A failure always is. So is a real
+    /// proof refused as invalid, once `retryDelay` has passed: the
+    /// refusal can come from the relay's configuration (a plan it did not
+    /// know yet) and go away without the proof changing, and until then
+    /// the machine is not served. Every other answer is final until the
+    /// subscription changes. The probe's `invalid_transaction` is the
+    /// expected answer of a relay that checks: never sent again.
+    public static func isDue(_ last: EntitlementDelivery, now: Date) -> Bool {
+        switch last.outcome {
+        case .failed:
+            return true
+        case .invalidTransaction where last.transactionID != nil:
+            return now.timeIntervalSince(last.at) >= retryDelay(refusals: last.refusals)
+        default:
+            return false
+        }
+    }
+
+    /// What to remember of the answer `outcome` to the proof of
+    /// `transactionID`, after `previous`: the refusals as invalid of one
+    /// proof are counted, so that they space out.
+    public static func delivery(after previous: EntitlementDelivery?, transactionID: UInt64?,
+                                outcome: EntitlementOutcome, now: Date) -> EntitlementDelivery {
+        var refusals = 0
+        if outcome.isInvalidTransaction {
+            let repeated = previous.map { $0.transactionID == transactionID && $0.outcome.isInvalidTransaction } ?? false
+            refusals = (repeated ? previous?.refusals ?? 0 : 0) + 1
+        }
+        return EntitlementDelivery(transactionID: transactionID, outcome: outcome, at: now, refusals: refusals)
+    }
+
     /// The pairings to post to: confirmed, on the hosted relay, and without
-    /// a settled answer for `current`. A failed attempt is due again; a new
+    /// a final answer for `current` (`isDue`). A failed attempt is due
+    /// again, as is, after a while, a proof refused as invalid; a new
     /// transaction (a renewal, another plan) is due everywhere.
     ///
     /// Without a subscription, a pairing never asked is due once, with the
@@ -227,11 +281,11 @@ public enum EntitlementSync {
     /// `invalid_transaction`. A pairing that answered for an earlier
     /// subscription is not asked again before a new one.
     public static func pending(_ pairings: [PairingRecord], current: SubscriptionPurchase?,
-                               delivered: [String: EntitlementDelivery]) -> [PairingRecord] {
+                               delivered: [String: EntitlementDelivery], now: Date = Date()) -> [PairingRecord] {
         RelaySubscription.covered(pairings).filter { p in
             guard let last = delivered[key(p)] else { return true }
             if last.transactionID != current?.transactionID { return current != nil }
-            return !last.outcome.isSettled
+            return isDue(last, now: now)
         }
     }
 }

@@ -100,9 +100,10 @@ final class SubscriptionTests: XCTestCase {
                          key(b): EntitlementDelivery(transactionID: 7, outcome: .failed)]
         XCTAssertEqual(EntitlementSync.pending(all, current: sub, delivered: delivered), [b])
         for settled: EntitlementOutcome in [.machineLimit(limit: 10), .ended(revoked: false), .ended(revoked: true),
-                                            .invalidTransaction(reason: "x"), .notRequired, .refused(status: 400)] {
-            delivered[key(b)] = EntitlementDelivery(transactionID: 7, outcome: settled)
-            XCTAssertEqual(EntitlementSync.pending(all, current: sub, delivered: delivered), [], "\(settled)")
+                                            .notRequired, .refused(status: 400)] {
+            delivered[key(b)] = EntitlementDelivery(transactionID: 7, outcome: settled, at: now)
+            XCTAssertEqual(EntitlementSync.pending(all, current: sub, delivered: delivered, now: now.addingTimeInterval(day)),
+                           [], "\(settled)")
         }
 
         // A renewal is a new transaction: due everywhere again.
@@ -120,6 +121,60 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(EntitlementSync.pending(all, current: sub, delivered: probed), [a, b])
         // A subscription that lapsed: not probed again.
         XCTAssertEqual(EntitlementSync.pending(all, current: nil, delivered: delivered), [])
+    }
+
+    /// A proof the relay refused as invalid is sent again, by itself: the
+    /// relay may only not have known the plan yet (issue #48). Spaced out,
+    /// so a proof that will never pass (Xcode's StoreKit testing) costs a
+    /// call an hour at most.
+    func testARefusedProofIsSentAgain() {
+        let a = pairing("https://approve.clavix.org", signer: "aaaaaaaaaaaaaaaa")
+        let sub = purchase(7, RelaySubscription.proMonthly, expires: 20 * day)
+        let key = EntitlementSync.key(a)
+        func pending(_ d: EntitlementDelivery, after seconds: TimeInterval) -> [PairingRecord] {
+            EntitlementSync.pending([a], current: sub, delivered: [key: d], now: now.addingTimeInterval(seconds))
+        }
+
+        let refused = EntitlementOutcome.invalidTransaction(reason: "product")
+        let first = EntitlementSync.delivery(after: nil, transactionID: 7, outcome: refused, now: now)
+        XCTAssertEqual(first, EntitlementDelivery(transactionID: 7, outcome: refused, at: now, refusals: 1))
+        // Not at once (nothing loops), then a minute later.
+        XCTAssertEqual(pending(first, after: 0), [])
+        XCTAssertEqual(pending(first, after: 59), [])
+        XCTAssertEqual(pending(first, after: 60), [a])
+
+        // Refused again: twice as long each time, an hour at most.
+        let second = EntitlementSync.delivery(after: first, transactionID: 7, outcome: refused, now: now)
+        XCTAssertEqual(second.refusals, 2)
+        XCTAssertEqual(pending(second, after: 119), [])
+        XCTAssertEqual(pending(second, after: 120), [a])
+        XCTAssertEqual([1, 2, 3, 6, 7, 8, 500].map { EntitlementSync.retryDelay(refusals: $0) },
+                       [60, 120, 240, 1920, 3600, 3600, 3600])
+        var last = second
+        for _ in 0..<20 { last = EntitlementSync.delivery(after: last, transactionID: 7, outcome: refused, now: now) }
+        XCTAssertEqual(pending(last, after: 3599), [])
+        XCTAssertEqual(pending(last, after: 3600), [a])
+
+        // Another reason for the same proof still counts; another proof,
+        // or another answer in between, starts over.
+        let other = EntitlementSync.delivery(after: second, transactionID: 7,
+                                             outcome: .invalidTransaction(reason: "environment"), now: now)
+        XCTAssertEqual(other.refusals, 3)
+        XCTAssertEqual(EntitlementSync.delivery(after: second, transactionID: 8, outcome: refused, now: now).refusals, 1)
+        let failed = EntitlementSync.delivery(after: second, transactionID: 7, outcome: .failed, now: now)
+        XCTAssertEqual(failed.refusals, 0)
+        XCTAssertEqual(EntitlementSync.delivery(after: failed, transactionID: 7, outcome: refused, now: now).refusals, 1)
+        // Once accepted, it stays so.
+        let accepted = EntitlementSync.delivery(after: second, transactionID: 7, outcome: .accepted(expires: nil), now: now)
+        XCTAssertEqual(accepted.refusals, 0)
+        XCTAssertEqual(pending(accepted, after: 30 * day), [])
+
+        // The probe's refusal is the expected answer of a relay that
+        // checks: never asked again, however long ago.
+        let probe = EntitlementSync.delivery(after: nil, transactionID: nil,
+                                             outcome: .invalidTransaction(reason: nil), now: now)
+        XCTAssertEqual(EntitlementSync.pending([a], current: nil, delivered: [key: probe],
+                                               now: now.addingTimeInterval(30 * day)), [])
     }
 
     // ---- the relay's answers ----

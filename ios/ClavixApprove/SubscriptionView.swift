@@ -76,6 +76,15 @@ struct SubscriptionSection: View {
                         .foregroundStyle(.red)
                 }
             }
+            if model.hasRefusedProof {
+                // The relay may have been fixed since: no need to wait for
+                // the app's next attempt.
+                Button {
+                    Task { await model.resendEntitlement() }
+                } label: {
+                    Label("Renvoyer l’abonnement au relais", systemImage: "arrow.clockwise")
+                }
+            }
             if isActive {
                 Button {
                     managing = true

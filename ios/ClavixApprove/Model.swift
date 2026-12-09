@@ -290,17 +290,51 @@ final class Model: ObservableObject {
             return revoked
                 ? "Abonnement révoqué : le relais Clavix ne transmet plus les demandes de cette machine."
                 : "Abonnement expiré : le relais Clavix ne transmet plus les demandes de cette machine."
+        case .invalidTransaction(let reason):
+            // Not served, though a subscription is in force: said here,
+            // or the machine stops working with nothing to explain it.
+            return "Non couverte : le relais Clavix a refusé la preuve d’abonnement (\(Self.refusalText(reason))). "
+                + "L’appli la renvoie d’elle-même ; les demandes de cette machine ne sont pas transmises en attendant."
         default:
             return nil
         }
+    }
+
+    /// The relay's `reason` for an `invalid_transaction`, in words where it
+    /// is one the user can make sense of.
+    static func refusalText(_ reason: String?) -> String {
+        switch reason {
+        case "product": return "il ne connaît pas encore cette formule"
+        case "environment": return "il n’accepte pas les achats de test"
+        case let other?: return "motif : \(other)"
+        case nil: return "sans motif"
+        }
+    }
+
+    /// Whether the relay refused the current proof as invalid for a
+    /// machine: there is then something to send again by hand.
+    var hasRefusedProof: Bool {
+        pairings.contains { p in
+            guard let current = subscriptions?.current, let d = deliveries[EntitlementSync.key(p)] else { return false }
+            return d.transactionID == current.transactionID && d.outcome.isInvalidTransaction
+        }
+    }
+
+    /// The user asks for the proof to be sent again now, without waiting
+    /// for the next attempt: the refusals as invalid are forgotten.
+    func resendEntitlement() async {
+        deliveries = deliveries.filter { !$0.value.outcome.isInvalidTransaction || $0.value.transactionID == nil }
+        await sendEntitlement()
     }
 
     /// Posts the current subscription's proof to every confirmed pairing on
     /// the hosted relay that does not hold it yet; without a subscription,
     /// asks once whether its relay checks one at all (an empty proof, see
     /// `EntitlementSync.pending`). Quiet and best effort: approvals never
-    /// wait for it, network failures are retried later, every other answer
-    /// is final until the subscription changes.
+    /// wait for it, network failures are retried later, a proof refused as
+    /// invalid is sent again when the app comes back to the front (spaced
+    /// out, `EntitlementSync.isDue`), every other answer is final until
+    /// the subscription changes.
     func sendEntitlement() async {
         guard !sendingEntitlement else { entitlementAgain = true; return }
         sendingEntitlement = true
@@ -326,9 +360,10 @@ final class Model: ObservableObject {
                 let outcome = EntitlementOutcome(result)
                 let key = EntitlementSync.key(p)
                 if current != nil && outcome != deliveries[key]?.outcome {
-                    note(outcome, for: p)
+                    note(outcome, after: deliveries[key]?.outcome, for: p)
                 }
-                deliveries[key] = EntitlementDelivery(transactionID: current?.transactionID, outcome: outcome)
+                deliveries[key] = EntitlementSync.delivery(after: deliveries[key], transactionID: current?.transactionID,
+                                                           outcome: outcome, now: Date())
                 if let required = outcome.requiresSubscription, required == notRequired.contains(key) {
                     var keys = notRequired
                     if required { keys.remove(key) } else { keys.insert(key) }
@@ -345,10 +380,13 @@ final class Model: ObservableObject {
         }
     }
 
-    /// One journal line per new refusal of a real proof.
-    private func note(_ outcome: EntitlementOutcome, for p: PairingRecord) {
+    /// One journal line per new refusal of a real proof, and one when a
+    /// proof refused as invalid is accepted at last.
+    private func note(_ outcome: EntitlementOutcome, after previous: EntitlementOutcome?, for p: PairingRecord) {
         let name = Self.machineName(p)
         switch outcome {
+        case .accepted where previous?.isInvalidTransaction == true:
+            journal("Abonnement : preuve d’achat acceptée par le relais de \(name), la machine est couverte")
         case .machineLimit(let limit):
             journal("Abonnement : \(name) n’est pas couverte, limite de \(limit ?? machineLimit) machines atteinte")
         case .ended(let revoked):
