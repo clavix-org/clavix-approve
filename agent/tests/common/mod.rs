@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use rand::rngs::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
 
 const SSHD: &str = "/usr/sbin/sshd";
@@ -67,7 +68,7 @@ pub fn wait_for_port(port: u16, what: &str, log: &Path) {
 
 /// Start an sshd that accepts `authorized_key` for the current user.
 pub fn start_sshd(dir: &Path, authorized_key: &str) -> Sshd {
-    let host_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let host_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
     let host_key_path = dir.join("host_key");
     write_private(
         &host_key_path,

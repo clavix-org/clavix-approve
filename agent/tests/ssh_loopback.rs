@@ -15,7 +15,8 @@ use clavix_agent::proto::{
     parse_userauth_request, Identity, SignError, SignFuture, SignJob, Signer,
 };
 use clavix_agent::unix::start_agent;
-use rand::rngs::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use signature::Signer as _;
 use ssh_key::{Algorithm, EcdsaCurve, PrivateKey};
 
@@ -31,7 +32,7 @@ struct PhoneStandIn {
 impl PhoneStandIn {
     fn new(approve: bool) -> Arc<Self> {
         let key = PrivateKey::random(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             Algorithm::Ecdsa {
                 curve: EcdsaCurve::NistP256,
             },

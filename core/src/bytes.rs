@@ -2,7 +2,8 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use rand::RngCore;
+use rand::rand_core::{Rng as _, UnwrapErr};
+use rand::rngs::SysRng;
 use sha2::{Digest, Sha256};
 
 /// Base64url without padding, as every field on the wire.
@@ -32,7 +33,7 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
 /// `N` bytes from the operating system's generator.
 pub fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
-    rand::rngs::OsRng.fill_bytes(&mut out);
+    UnwrapErr(SysRng).fill_bytes(&mut out);
     out
 }
 
