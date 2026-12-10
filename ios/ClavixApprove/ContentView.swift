@@ -615,6 +615,29 @@ struct RequestCard: View {
     private var busy: Bool { model.busy.contains(request.id) }
     private var remaining: Double { max(0, Double(request.entry.exp) - model.now.timeIntervalSince1970) }
 
+    /// The destination, laid out so that a long name wraps after a
+    /// separator and is never hyphenated: with the device in English the
+    /// text engine cut "example" as "exam-ple", a hyphen the name does not
+    /// have, on the one line the user reads before approving. Word joiners
+    /// keep each label whole, zero-width spaces allow a break after
+    /// "@", ".", "-" and "_". Display only: nothing is derived from it.
+    static func unhyphenated(_ text: String) -> String {
+        var out = ""
+        var previous: Character?
+        for c in text {
+            if let p = previous {
+                if "@.-_".contains(p) {
+                    out.append("\u{200B}")
+                } else if !p.isWhitespace && !c.isWhitespace {
+                    out.append("\u{2060}")
+                }
+            }
+            out.append(c)
+            previous = c
+        }
+        return out
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
@@ -627,7 +650,7 @@ struct RequestCard: View {
                          ? "Connexion SSH depuis Clavix — \(Model.machineName(request.record))"
                          : "Connexion SSH — \(Model.machineName(request.record))")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text("\(user)@\(known ?? hint ?? String(localized: " hôte inconnu"))")
+                    Text(verbatim: Self.unhyphenated("\(user)@\(known ?? hint ?? String(localized: " hôte inconnu"))"))
                         .font(.title3.weight(.semibold))
                         .lineLimit(2)
                     if hint != nil {
