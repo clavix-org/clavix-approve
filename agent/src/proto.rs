@@ -962,6 +962,59 @@ mod tests {
         assert_eq!(signer.asked(), 1);
     }
 
+    /// testdata/ssh-signatures.json, made by OpenSSL (see
+    /// tools/ssh-signature-vectors.mjs): every key type and signature
+    /// algorithm the agent may be handed, with the answer it must give.
+    /// This is what an upgrade of the crates under `signature_is_valid`
+    /// must leave unchanged, refusals included.
+    #[test]
+    fn signature_vectors() {
+        use base64::Engine as _;
+        let unb64u = |v: &serde_json::Value| {
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(v.as_str().unwrap())
+                .unwrap()
+        };
+        let unhex = |v: &serde_json::Value| {
+            let text = v.as_str().unwrap();
+            (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect::<Vec<u8>>()
+        };
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../../testdata/ssh-signatures.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            assert_eq!(
+                signature_is_valid(
+                    &unb64u(&case["key"]),
+                    &unhex(&case["data"]),
+                    &unb64u(&case["signature"])
+                ),
+                case["valid"].as_bool().unwrap(),
+                "{name}"
+            );
+        }
+        // Every algorithm is there, so that none is skipped unnoticed.
+        for algorithm in [
+            "ssh-ed25519",
+            "rsa-sha2-256, 2048 bits",
+            "rsa-sha2-512, 4096 bits",
+            "ecdsa-sha2-nistp256",
+            "ecdsa-sha2-nistp384",
+            "ecdsa-sha2-nistp521",
+        ] {
+            assert!(
+                cases
+                    .iter()
+                    .any(|c| c["name"] == algorithm && c["valid"] == true),
+                "{algorithm}"
+            );
+        }
+    }
+
     /// testdata/hostbound.json, shared with web/test and the iOS tests:
     /// the agent passes on exactly the requests the signers accept, and
     /// refuses the others before anyone is asked.
