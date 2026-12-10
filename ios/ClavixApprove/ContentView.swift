@@ -652,7 +652,8 @@ struct RequestCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: Self.unhyphenated("\(user)@\(known ?? hint ?? String(localized: " hôte inconnu"))"))
                         .font(.title3.weight(.semibold))
-                        .lineLimit(2)
+                        // Never truncated: the whole name is what gets approved.
+                        .fixedSize(horizontal: false, vertical: true)
                     if hint != nil {
                         Text("Nom indiqué par la machine, non vérifié")
                             .font(.caption).foregroundStyle(.orange)
@@ -752,7 +753,7 @@ struct RequestCard: View {
             if let hint = view.hints[dest.fingerprint] {
                 // Offered, never filled in: taking the machine's word stays a gesture.
                 HStack {
-                    Text("Nom indiqué par la machine (non vérifié) : \(hint)").font(.footnote).foregroundStyle(.secondary)
+                    Text("Nom indiqué par la machine (non vérifié) : \(RequestCard.unhyphenated(hint))").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
                     Button("Utiliser") { newName = String(hint.prefix(64)) }.buttonStyle(.bordered).controlSize(.small)
                 }
